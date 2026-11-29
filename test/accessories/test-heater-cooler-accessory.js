@@ -1095,280 +1095,265 @@ test('HeaterCoolerAccessory#getCurrentTemperature when getIndoorTemperature retu
     });
 });
 
-test('HeaterCoolerAccessory#getCoolingThresholdTemperature when getTargetTemperature returns error', (context, done) => {
+function mockThresholdDevice(context, operationMode, targetTemperature, setTargetTemperatureError = null) {
+    const device = {
+        'operationMode': operationMode,
+        'targetTemperature': targetTemperature,
+        'setValues': []
+    };
+
     context.mock.method(
         platformAccessory.context.airstageClient,
-        'getTargetTemperature',
-        (deviceId, temperatureScale, callback) => {
-            callback('getTargetTemperature error', null);
+        'getOperationMode',
+        (deviceId, callback) => {
+            callback(null, device.operationMode);
         }
     );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.getCoolingThresholdTemperature(function(error, value) {
-        assert.strictEqual(error, 'getTargetTemperature error');
-        assert.strictEqual(value, null);
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#getCoolingThresholdTemperature when getTargetTemperature returns 10', (context, done) => {
     context.mock.method(
         platformAccessory.context.airstageClient,
         'getTargetTemperature',
         (deviceId, temperatureScale, callback) => {
             assert.strictEqual(temperatureScale, airstage.constants.TEMPERATURE_SCALE_CELSIUS);
 
-            callback(null, 10);
-        }
-    );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.getCoolingThresholdTemperature(function(error, value) {
-        assert.strictEqual(error, null);
-        assert.strictEqual(value, 10);
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#setCoolingThresholdTemperature when getOperationMode returns error', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getOperationMode',
-        (deviceId, callback) => {
-            callback('getOperationMode error', null);
+            callback(null, device.targetTemperature);
         }
     );
     context.mock.method(
         platformAccessory.context.airstageClient,
         'setTargetTemperature',
         (deviceId, value, temperatureScale, callback) => {
-            callback(null);
-        }
-    );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.setCoolingThresholdTemperature(10, function(error) {
-        assert.strictEqual(error, 'getOperationMode error');
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#setCoolingThresholdTemperature when setTargetTemperature returns error', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getOperationMode',
-        (deviceId, callback) => {
-            callback(null, airstage.constants.OPERATION_MODE_COOL);
-        }
-    );
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'setTargetTemperature',
-        (deviceId, value, temperatureScale, callback) => {
-            callback('setTargetTemperature error');
-        }
-    );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.setCoolingThresholdTemperature(10, function(error) {
-        assert.strictEqual(error, 'setTargetTemperature error');
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#setCoolingThresholdTemperature when temperature is 20', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getOperationMode',
-        (deviceId, callback) => {
-            callback(null, airstage.constants.OPERATION_MODE_COOL);
-        }
-    );
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'setTargetTemperature',
-        (deviceId, value, temperatureScale, callback) => {
-            assert.strictEqual(value, 20);
             assert.strictEqual(temperatureScale, airstage.constants.TEMPERATURE_SCALE_CELSIUS);
 
-            callback(null);
+            if (setTargetTemperatureError !== null) {
+                return callback(setTargetTemperatureError);
+            }
+
+            device.setValues.push(value);
+            device.targetTemperature = value;
+
+            callback(null, value);
         }
     );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
 
-    heaterCoolerAccessory.setCoolingThresholdTemperature(20, function(error) {
-        assert.strictEqual(error, null);
+    return device;
+}
 
-        mockHomebridge.resetMocks();
+for (const methodName of ['getCoolingThresholdTemperature', 'getHeatingThresholdTemperature']) {
+    test('HeaterCoolerAccessory#' + methodName + ' when getOperationMode returns error', (context, done) => {
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'getOperationMode',
+            (deviceId, callback) => {
+                callback('getOperationMode error', null);
+            }
+        );
+        const heaterCoolerAccessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
 
-        done();
+        heaterCoolerAccessory[methodName](function(error, value) {
+            assert.strictEqual(error, 'getOperationMode error');
+            assert.strictEqual(value, null);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+
+    test('HeaterCoolerAccessory#' + methodName + ' when getTargetTemperature returns error', (context, done) => {
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'getOperationMode',
+            (deviceId, callback) => {
+                callback(null, airstage.constants.OPERATION_MODE_HEAT);
+            }
+        );
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'getTargetTemperature',
+            (deviceId, temperatureScale, callback) => {
+                callback('getTargetTemperature error', null);
+            }
+        );
+        const heaterCoolerAccessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        heaterCoolerAccessory[methodName](function(error, value) {
+            assert.strictEqual(error, 'getTargetTemperature error');
+            assert.strictEqual(value, null);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+}
+
+[
+    [airstage.constants.OPERATION_MODE_AUTO, 22, 22.5, 21.5],
+    [airstage.constants.OPERATION_MODE_COOL, 21.5, 21.5, 21.5],
+    [airstage.constants.OPERATION_MODE_DRY, 21.5, 21.5, 21.5],
+    [airstage.constants.OPERATION_MODE_HEAT, 21.5, 21.5, 21.5],
+    [airstage.constants.OPERATION_MODE_FAN, 24, 24, 24]
+].forEach(function([operationMode, targetTemperature, expectedCooling, expectedHeating]) {
+    test('HeaterCoolerAccessory threshold temperatures when operation mode is ' + operationMode + ' and target temperature is ' + targetTemperature, (context, done) => {
+        mockThresholdDevice(context, operationMode, targetTemperature);
+        const heaterCoolerAccessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        heaterCoolerAccessory.getCoolingThresholdTemperature(function(error, cooling) {
+            assert.strictEqual(error, null);
+            assert.strictEqual(cooling, expectedCooling);
+
+            heaterCoolerAccessory.getHeatingThresholdTemperature(function(error, heating) {
+                assert.strictEqual(error, null);
+                assert.strictEqual(heating, expectedHeating);
+
+                mockHomebridge.resetMocks();
+
+                done();
+            });
+        });
     });
 });
 
-test('HeaterCoolerAccessory#getHeatingThresholdTemperature when getTargetTemperature returns error', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getTargetTemperature',
-        (deviceId, temperatureScale, callback) => {
-            callback('getTargetTemperature error', null);
-        }
-    );
+test('HeaterCoolerAccessory#getHeatingThresholdTemperature follows target temperature changes made outside HomeKit', (context, done) => {
+    const device = mockThresholdDevice(context, airstage.constants.OPERATION_MODE_HEAT, 21);
     const heaterCoolerAccessory = new HeaterCoolerAccessory(
         mockHomebridge.platform,
         platformAccessory
     );
 
     heaterCoolerAccessory.getHeatingThresholdTemperature(function(error, value) {
-        assert.strictEqual(error, 'getTargetTemperature error');
-        assert.strictEqual(value, null);
+        assert.strictEqual(value, 21);
 
-        mockHomebridge.resetMocks();
+        device.targetTemperature = 23.5;
 
-        done();
+        heaterCoolerAccessory.getHeatingThresholdTemperature(function(error, value) {
+            assert.strictEqual(error, null);
+            assert.strictEqual(value, 23.5);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
     });
 });
 
-test('HeaterCoolerAccessory#getHeatingThresholdTemperature when getTargetTemperature returns 10', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getTargetTemperature',
-        (deviceId, temperatureScale, callback) => {
-            assert.strictEqual(temperatureScale, airstage.constants.TEMPERATURE_SCALE_CELSIUS);
+for (const methodName of ['setCoolingThresholdTemperature', 'setHeatingThresholdTemperature']) {
+    test('HeaterCoolerAccessory#' + methodName + ' when getOperationMode returns error', (context, done) => {
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'getOperationMode',
+            (deviceId, callback) => {
+                callback('getOperationMode error', null);
+            }
+        );
+        const heaterCoolerAccessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
 
-            callback(null, 10);
-        }
-    );
+        heaterCoolerAccessory[methodName](20, function(error) {
+            assert.strictEqual(error, 'getOperationMode error');
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+
+    test('HeaterCoolerAccessory#' + methodName + ' when setTargetTemperature returns error', (context, done) => {
+        mockThresholdDevice(context, airstage.constants.OPERATION_MODE_AUTO, 22, 'setTargetTemperature error');
+        const heaterCoolerAccessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        heaterCoolerAccessory[methodName](20, function(error) {
+            assert.strictEqual(error, 'setTargetTemperature error');
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+}
+
+[
+    // [method, operation mode, current target, value, expected target written (null = no write)]
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_COOL, 22, 21.5, 21.5],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_DRY, 22, 20, 20],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_HEAT, 22, 21.5, null],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_FAN, 22, 21.5, null],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_HEAT, 22, 21.5, 21.5],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_COOL, 22, 21.5, null],
+    // Auto mode: a 1 degree range is centered on the target temperature, so
+    // moving one threshold by half a degree moves the target by half a degree
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 22, 21.5],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 23, 22.5],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 21.5, 23, 22],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 22, 22.5],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21, 21.5],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21.5, 22]
+].forEach(function([methodName, operationMode, targetTemperature, value, expected]) {
+    test('HeaterCoolerAccessory#' + methodName + ' when operation mode is ' + operationMode + ', target temperature is ' + targetTemperature + ' and value is ' + value, (context, done) => {
+        const device = mockThresholdDevice(context, operationMode, targetTemperature);
+        const heaterCoolerAccessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        heaterCoolerAccessory[methodName](value, function(error) {
+            assert.strictEqual(error, null);
+            assert.deepStrictEqual(device.setValues, (expected === null ? [] : [expected]));
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+});
+
+test('HeaterCoolerAccessory threshold temperatures written together in auto mode are combined into one target temperature', (context, done) => {
+    const device = mockThresholdDevice(context, airstage.constants.OPERATION_MODE_AUTO, 22);
     const heaterCoolerAccessory = new HeaterCoolerAccessory(
         mockHomebridge.platform,
         platformAccessory
     );
-
-    heaterCoolerAccessory.getHeatingThresholdTemperature(function(error, value) {
-        assert.strictEqual(error, null);
-        assert.strictEqual(value, 10);
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#setHeatingThresholdTemperature when getOperationMode returns error', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getOperationMode',
-        (deviceId, callback) => {
-            callback('getOperationMode error', null);
-        }
-    );
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'setTargetTemperature',
-        (deviceId, value, temperatureScale, callback) => {
-            callback(null);
-        }
-    );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.setHeatingThresholdTemperature(10, function(error) {
-        assert.strictEqual(error, 'getOperationMode error');
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#setHeatingThresholdTemperature when setTargetTemperature returns error', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getOperationMode',
-        (deviceId, callback) => {
-            callback(null, airstage.constants.OPERATION_MODE_HEAT);
-        }
-    );
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'setTargetTemperature',
-        (deviceId, value, temperatureScale, callback) => {
-            callback('setTargetTemperature error');
-        }
-    );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.setHeatingThresholdTemperature(10, function(error) {
-        assert.strictEqual(error, 'setTargetTemperature error');
-
-        mockHomebridge.resetMocks();
-
-        done();
-    });
-});
-
-test('HeaterCoolerAccessory#setHeatingThresholdTemperature when temperature is 20', (context, done) => {
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'getOperationMode',
-        (deviceId, callback) => {
-            callback(null, airstage.constants.OPERATION_MODE_HEAT);
-        }
-    );
-    context.mock.method(
-        platformAccessory.context.airstageClient,
-        'setTargetTemperature',
-        (deviceId, value, temperatureScale, callback) => {
-            assert.strictEqual(value, 20);
-            assert.strictEqual(temperatureScale, airstage.constants.TEMPERATURE_SCALE_CELSIUS);
-
-            callback(null);
-        }
-    );
-    const heaterCoolerAccessory = new HeaterCoolerAccessory(
-        mockHomebridge.platform,
-        platformAccessory
-    );
-
-    heaterCoolerAccessory.setHeatingThresholdTemperature(20, function(error) {
+    let remaining = 2;
+    const callback = function(error) {
         assert.strictEqual(error, null);
 
-        mockHomebridge.resetMocks();
+        remaining = remaining - 1;
 
-        done();
-    });
+        if (remaining > 0) {
+            return;
+        }
+
+        assert.deepStrictEqual(device.setValues, [21.5]);
+
+        heaterCoolerAccessory.getCoolingThresholdTemperature(function(error, cooling) {
+            assert.strictEqual(cooling, 22);
+
+            heaterCoolerAccessory.getHeatingThresholdTemperature(function(error, heating) {
+                assert.strictEqual(heating, 21);
+
+                mockHomebridge.resetMocks();
+
+                done();
+            });
+        });
+    };
+
+    heaterCoolerAccessory.setHeatingThresholdTemperature(21, callback);
+    heaterCoolerAccessory.setCoolingThresholdTemperature(22, callback);
 });
 
 test('HeaterCoolerAccessory#getTemperatureDisplayUnits when getTemperatureScale returns error', (context, done) => {

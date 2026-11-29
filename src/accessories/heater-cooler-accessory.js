@@ -58,8 +58,7 @@ class HeaterCoolerAccessory extends Accessory {
             .on('get', this.getSwingMode.bind(this))
             .on('set', this.setSwingMode.bind(this));
 
-        this._coolingThresholdTemperature = null;
-        this._heatingThresholdTemperature = null;
+        this._pendingThresholdTemperatures = null;
 
         this._setFanSpeedHandle = null;
     }
@@ -312,30 +311,17 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName);
 
-        if (this._coolingThresholdTemperature !== null) {
-            this._logMethodCallResult(methodName, null, this._coolingThresholdTemperature);
-
-            return callback(null, this._coolingThresholdTemperature);
-        }
-
-        this._getTargetTemperature(
-            methodName,
-            (function (error, targetTemperature) {
+        this._getThresholdTemperatures(
+            (function(error, thresholdTemperatures) {
                 if (error) {
                     this._logMethodCallResult(methodName, error);
 
                     return callback(error, null);
                 }
 
-                this._coolingThresholdTemperature = targetTemperature;
+                this._logMethodCallResult(methodName, null, thresholdTemperatures.cooling);
 
-                if (this._heatingThresholdTemperature === null) {
-                    this._heatingThresholdTemperature = (this._coolingThresholdTemperature - 0.5);
-                }
-
-                this._logMethodCallResult(methodName, null, this._coolingThresholdTemperature);
-
-                callback(null, this._coolingThresholdTemperature);
+                callback(null, thresholdTemperatures.cooling);
             }).bind(this)
         );
     }
@@ -343,24 +329,9 @@ class HeaterCoolerAccessory extends Accessory {
     setCoolingThresholdTemperature(value, callback) {
         const methodName = this.setCoolingThresholdTemperature.name;
 
-        this._logMethodCall(methodName);
+        this._logMethodCall(methodName, value);
 
-        this._coolingThresholdTemperature = value;
-
-        this._setTargetTemperature(
-            methodName,
-            (function(error, result) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._coolingThresholdTemperature = result;
-
-                callback(null);
-            }).bind(this)
-        );
+        this._queueThresholdTemperature('cooling', value, methodName, callback);
     }
 
     getHeatingThresholdTemperature(callback) {
@@ -368,30 +339,17 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName);
 
-        if (this._heatingThresholdTemperature !== null) {
-            this._logMethodCallResult(methodName, null, this._heatingThresholdTemperature);
-
-            return callback(null, this._heatingThresholdTemperature);
-        }
-
-        this._getTargetTemperature(
-            methodName,
-            (function (error, targetTemperature) {
+        this._getThresholdTemperatures(
+            (function(error, thresholdTemperatures) {
                 if (error) {
                     this._logMethodCallResult(methodName, error);
 
                     return callback(error, null);
                 }
 
-                this._heatingThresholdTemperature = targetTemperature;
+                this._logMethodCallResult(methodName, null, thresholdTemperatures.heating);
 
-                if (this._coolingThresholdTemperature === null) {
-                    this._coolingThresholdTemperature = (this._heatingThresholdTemperature + 0.5);
-                }
-
-                this._logMethodCallResult(methodName, null, this._heatingThresholdTemperature);
-
-                callback(null, this._heatingThresholdTemperature);
+                callback(null, thresholdTemperatures.heating);
             }).bind(this)
         );
     }
@@ -399,24 +357,9 @@ class HeaterCoolerAccessory extends Accessory {
     setHeatingThresholdTemperature(value, callback) {
         const methodName = this.setHeatingThresholdTemperature.name;
 
-        this._logMethodCall(methodName);
+        this._logMethodCall(methodName, value);
 
-        this._heatingThresholdTemperature = value;
-
-        this._setTargetTemperature(
-            methodName,
-            (function(error, result) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._heatingThresholdTemperature = result;
-
-                callback(null);
-            }).bind(this)
-        );
+        this._queueThresholdTemperature('heating', value, methodName, callback);
     }
 
     getTemperatureDisplayUnits(callback) {
@@ -633,64 +576,136 @@ class HeaterCoolerAccessory extends Accessory {
         );
     }
 
-    _getTargetTemperature(methodName, callback) {
-        this.airstageClient.getTargetTemperature(
+    // The unit only has a single setpoint, so the threshold temperatures
+    // HomeKit shows are always derived from it:
+    // - In auto mode they form a 1 degree range centered on the setpoint
+    // - In every other mode they are both equal to the setpoint
+    _getThresholdTemperatures(callback) {
+        this.airstageClient.getOperationMode(
             this.deviceId,
-            airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-            (function (error, targetTemperature) {
+            (function(error, operationMode) {
                 if (error) {
-                    this._logMethodCallResult(methodName, error);
-
                     return callback(error, null);
                 }
 
-                this._logMethodCallResult(methodName, null, targetTemperature);
+                this.airstageClient.getTargetTemperature(
+                    this.deviceId,
+                    airstage.constants.TEMPERATURE_SCALE_CELSIUS,
+                    (function(error, targetTemperature) {
+                        if (error) {
+                            return callback(error, null);
+                        }
 
-                callback(null, targetTemperature);
+                        callback(null, {
+                            'operationMode': operationMode,
+                            'targetTemperature': targetTemperature,
+                            ...this._thresholdTemperaturesForTargetTemperature(
+                                operationMode,
+                                targetTemperature
+                            )
+                        });
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }
 
-    _setTargetTemperature(methodName, callback) {
-        this.airstageClient.getOperationMode(
-            this.deviceId,
-            (function(error, operationMode) {
+    _thresholdTemperaturesForTargetTemperature(operationMode, targetTemperature) {
+        if (this._isOperationModeAuto(operationMode)) {
+            return {
+                'cooling': (targetTemperature + 0.5),
+                'heating': (targetTemperature - 0.5)
+            };
+        }
+
+        return {
+            'cooling': targetTemperature,
+            'heating': targetTemperature
+        };
+    }
+
+    // HomeKit may write both thresholds in a single request (e.g. when
+    // dragging a range), so writes made in the same tick are combined into a
+    // single setpoint change
+    _queueThresholdTemperature(name, value, methodName, callback) {
+        if (this._pendingThresholdTemperatures === null) {
+            this._pendingThresholdTemperatures = {
+                'cooling': null,
+                'heating': null,
+                'callers': []
+            };
+
+            setImmediate(this._flushThresholdTemperatures.bind(this));
+        }
+
+        this._pendingThresholdTemperatures[name] = value;
+        this._pendingThresholdTemperatures.callers.push({
+            'methodName': methodName,
+            'callback': callback
+        });
+    }
+
+    _flushThresholdTemperatures() {
+        const pending = this._pendingThresholdTemperatures;
+
+        this._pendingThresholdTemperatures = null;
+
+        const finish = (function(error) {
+            pending.callers.forEach(function(caller) {
+                this._logMethodCallResult(caller.methodName, error, null);
+
+                caller.callback(error);
+            }, this);
+        }).bind(this);
+
+        this._getThresholdTemperatures(
+            (function(error, current) {
                 let targetTemperature = null;
 
                 if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
+                    return finish(error);
                 }
 
-                if (this._isOperationModeAuto(operationMode)) {
-                    targetTemperature = ((this._coolingThresholdTemperature + this._heatingThresholdTemperature) / 2);
+                if (this._isOperationModeAuto(current.operationMode)) {
+                    const cooling = (pending.cooling !== null ? pending.cooling : current.cooling);
+                    const heating = (pending.heating !== null ? pending.heating : current.heating);
+                    const midpoint = ((cooling + heating) / 2);
 
-                    this._coolingThresholdTemperature = (targetTemperature + 0.5);
-                    this._heatingThresholdTemperature = (targetTemperature - 0.5);
-                } else if (this._isOperationModeCooling(operationMode)) {
-                    targetTemperature = this._coolingThresholdTemperature;
-                } else if (this._isOperationModeHeating(operationMode)) {
-                    targetTemperature = this._heatingThresholdTemperature;
+                    // Moving one threshold by half a degree only moves the
+                    // midpoint by a quarter of a degree, so round it to a
+                    // half degree away from the current setpoint (otherwise
+                    // it would snap back to where it was)
+                    targetTemperature = this._roundToHalfDegree(
+                        midpoint,
+                        Math.sign(midpoint - current.targetTemperature)
+                    );
+                } else if (this._isOperationModeCooling(current.operationMode)) {
+                    targetTemperature = pending.cooling;
+                } else if (this._isOperationModeHeating(current.operationMode)) {
+                    targetTemperature = pending.heating;
+                }
+
+                // Nothing to do when only the threshold that isn't used by
+                // the current operation mode was written
+                if (targetTemperature === null) {
+                    this._refreshDynamicServiceCharacteristics();
+
+                    return finish(null);
                 }
 
                 this.airstageClient.setTargetTemperature(
                     this.deviceId,
                     targetTemperature,
                     airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-                    (function (error) {
+                    (function(error) {
                         if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
+                            return finish(error);
                         }
-
-                        this._logMethodCallResult(methodName, null, null);
 
                         this._refreshDynamicServiceCharacteristics();
                         this._refreshRelatedAccessoryCharacteristics();
 
-                        callback(null);
+                        finish(null);
                     }).bind(this)
                 );
             }).bind(this)
@@ -745,6 +760,19 @@ class HeaterCoolerAccessory extends Accessory {
                 callback(null);
             }).bind(this)
         );
+    }
+
+    _roundToHalfDegree(temperature, direction = 0) {
+        // Strip floating point noise (e.g. 21.1 + 22.9 = 43.99999...)
+        const doubled = (Math.round(temperature * 2 * 1000) / 1000);
+
+        if (direction > 0) {
+            return (Math.ceil(doubled) / 2);
+        } else if (direction < 0) {
+            return (Math.floor(doubled) / 2);
+        }
+
+        return (Math.round(doubled) / 2);
     }
 
     _isOperationModeAuto(operationMode) {

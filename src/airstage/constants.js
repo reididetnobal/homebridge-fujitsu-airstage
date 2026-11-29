@@ -206,5 +206,5 @@ module.exports.CELSIUS_TO_FAHRENHEIT_MAP = {
     30.0: 88
 };
 
-module.exports.VALID_FAHRENHEIT_VALUES = Object.keys(module.exports.FAHRENHEIT_TO_CELSIUS_MAP);
-module.exports.VALID_CELSIUS_VALUES = Object.keys(module.exports.CELSIUS_TO_FAHRENHEIT_MAP);
+module.exports.VALID_FAHRENHEIT_VALUES = Object.keys(module.exports.FAHRENHEIT_TO_CELSIUS_MAP).map(Number);
+module.exports.VALID_CELSIUS_VALUES = Object.keys(module.exports.CELSIUS_TO_FAHRENHEIT_MAP).map(Number);
