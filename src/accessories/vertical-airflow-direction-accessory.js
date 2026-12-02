@@ -101,12 +101,20 @@ class VerticalAirflowDirectionAccessory extends Accessory {
         this.airstageClient.getPowerState(
             this.deviceId,
             (function(error, powerState) {
-                let value = null;
-
                 if (error) {
                     this._logMethodCallResult(methodName, error);
 
                     return callback(error);
+                }
+
+                // This accessory reports INACTIVE while the unit is off, so a
+                // HomeKit scene captured with the unit off replays INACTIVE
+                // (= swing on): don't power the unit on for that
+                if (
+                    powerState === airstage.constants.TOGGLE_OFF &&
+                    value === this.Characteristic.Active.INACTIVE
+                ) {
+                    return this._completeWithoutChange(methodName, callback);
                 }
 
                 if (powerState === airstage.constants.TOGGLE_OFF) {
@@ -265,6 +273,13 @@ class VerticalAirflowDirectionAccessory extends Accessory {
         const methodName = this.setRotationSpeed.name;
 
         this._logMethodCall(methodName, value);
+
+        // getRotationSpeed reports 0 while the unit is off; 0 isn't a
+        // position, so there's nothing to write (a HomeKit scene captured
+        // with the unit off replays it)
+        if (value === 0) {
+            return this._completeWithoutChange(methodName, callback);
+        }
 
         let airflowVerticalDirection = null;
 

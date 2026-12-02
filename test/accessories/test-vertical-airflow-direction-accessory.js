@@ -1009,3 +1009,80 @@ test('VerticalAirflowDirectionAccessory#getName returns name with expected suffi
         done();
     });
 });
+
+// Recorded before calling back: mock.calls is only updated once the mocked
+// method returns, and these callbacks run synchronously
+function recordVerticalAirflowWrites(context) {
+    const writes = [];
+
+    [
+        'setPowerState',
+        'setAirflowVerticalSwingState',
+        'setAirflowVerticalDirection'
+    ].forEach((writeMethodName) => {
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            writeMethodName,
+            (...args) => {
+                writes.push(writeMethodName);
+                args[args.length - 1](null);
+            }
+        );
+    });
+
+    return writes;
+}
+
+test('VerticalAirflowDirectionAccessory#setActive(INACTIVE) when getPowerState returns OFF does not write anything', (context, done) => {
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'getPowerState',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.TOGGLE_OFF);
+        }
+    );
+    const writes = recordVerticalAirflowWrites(context);
+    const verticalAirflowDirectionAccessory = new VerticalAirflowDirectionAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    verticalAirflowDirectionAccessory.setActive(
+        mockHomebridge.platform.Characteristic.Active.INACTIVE,
+        function(error) {
+            assert.strictEqual(error, null);
+            assert.deepStrictEqual(writes, []);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        }
+    );
+});
+
+[true, false].forEach((withSetTimeout) => {
+    test('VerticalAirflowDirectionAccessory#setRotationSpeed(0) does not write anything (withSetTimeout: ' + withSetTimeout + ')', (context, done) => {
+        const writes = recordVerticalAirflowWrites(context);
+        const verticalAirflowDirectionAccessory = new VerticalAirflowDirectionAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        verticalAirflowDirectionAccessory.setRotationSpeed(
+            0,
+            function(error) {
+                assert.strictEqual(error, null);
+                assert.strictEqual(
+                    verticalAirflowDirectionAccessory._setAirflowVerticalDirectionHandle,
+                    null
+                );
+                assert.deepStrictEqual(writes, []);
+
+                mockHomebridge.resetMocks();
+
+                done();
+            },
+            withSetTimeout
+        );
+    });
+});
