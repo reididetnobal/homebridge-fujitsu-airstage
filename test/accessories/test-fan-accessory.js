@@ -1014,3 +1014,45 @@ test('FanAccessory#constructor limits RotationSpeed to one step per fan speed', 
         );
     });
 });
+
+test('FanAccessory#setTargetFanState(AUTO) cancels a pending setRotationSpeed', (context, done) => {
+    const fanSpeeds = [];
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'setFanSpeed',
+        (deviceId, fanSpeed, callback) => {
+            fanSpeeds.push(fanSpeed);
+
+            callback(null);
+        }
+    );
+    const fanAccessory = new FanAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    // Same order as a HomeKit scene may use: the (delayed) manual speed is
+    // written first, then Auto
+    fanAccessory.setRotationSpeed(50, function(error) {
+        assert.strictEqual(error, null);
+
+        fanAccessory.setTargetFanState(
+            mockHomebridge.platform.Characteristic.TargetFanState.AUTO,
+            function(error) {
+                assert.strictEqual(error, null);
+
+                // Wait past the 500 ms delay of setRotationSpeed
+                setTimeout(function() {
+                    assert.deepStrictEqual(
+                        fanSpeeds,
+                        [airstage.constants.FAN_SPEED_AUTO]
+                    );
+
+                    mockHomebridge.resetMocks();
+
+                    done();
+                }, 600);
+            }
+        );
+    });
+});

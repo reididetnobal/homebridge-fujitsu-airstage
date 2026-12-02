@@ -176,6 +176,10 @@ class FanAccessory extends Accessory {
         this._logMethodCall(methodName, value);
 
         if (value === this.Characteristic.TargetFanState.AUTO) {
+            // A manual speed written just before (e.g. by the same HomeKit
+            // scene) would otherwise be applied after this, overriding Auto
+            this._cancelPendingFanSpeed();
+
             this.airstageClient.setFanSpeed(
                 this.deviceId,
                 airstage.constants.FAN_SPEED_AUTO,
@@ -284,10 +288,7 @@ class FanAccessory extends Accessory {
         }
 
         if (withSetTimeout) {
-            if (this._setFanSpeedHandle !== null) {
-                clearTimeout(this._setFanSpeedHandle);
-                this._setFanSpeedHandle = null;
-            }
+            this._cancelPendingFanSpeed();
 
             this._setFanSpeedHandle = setTimeout(
                 (function() {
@@ -362,6 +363,13 @@ class FanAccessory extends Accessory {
                 callback(null);
             }).bind(this)
         );
+    }
+
+    _cancelPendingFanSpeed() {
+        if (this._setFanSpeedHandle !== null) {
+            clearTimeout(this._setFanSpeedHandle);
+            this._setFanSpeedHandle = null;
+        }
     }
 
     _setFanSpeed(methodName, fanSpeed, callback = null) {
