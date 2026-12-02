@@ -513,3 +513,46 @@ test('FanModeSwitchAccessory#getName returns name with expected suffix', (contex
         done();
     });
 });
+
+test('FanModeSwitchAccessory#setOn(false) when getPowerState returns OFF does not write anything', (context, done) => {
+    const client = platformAccessory.context.airstageClient;
+    const writeMethodNames = [
+        'setPowerState',
+        'setOperationMode',
+        'setFanSpeed',
+        'setTargetTemperature',
+        'setEconomyState',
+        'setPowerfulState',
+        'setEnergySavingFanState',
+        'setMinimumHeatState'
+    ];
+    context.mock.method(
+        client,
+        'getPowerState',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.TOGGLE_OFF);
+        }
+    );
+    // Recorded before calling back: mock.calls is only updated once the
+    // mocked method returns, and these callbacks run synchronously
+    const writes = [];
+    writeMethodNames.forEach((writeMethodName) => {
+        context.mock.method(client, writeMethodName, (...args) => {
+            writes.push(writeMethodName);
+            args[args.length - 1](null);
+        });
+    });
+    const accessory = new FanModeSwitchAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    accessory.setOn(false, function(error) {
+        assert.strictEqual(error, null);
+        assert.deepStrictEqual(writes, []);
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});

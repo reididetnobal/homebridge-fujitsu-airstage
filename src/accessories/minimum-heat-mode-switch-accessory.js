@@ -90,12 +90,17 @@ class MinimumHeatModeSwitchAccessory extends Accessory {
         this.airstageClient.getPowerState(
             this.deviceId,
             (function(error, powerState) {
-                let value = null;
-
                 if (error) {
                     this._logMethodCallResult(methodName, error);
 
                     return callback(error);
+                }
+
+                // Turning this off is already satisfied while the unit is
+                // off: don't power the unit on just to switch it off (HomeKit
+                // scenes captured with the unit off replay "off" here)
+                if (powerState === airstage.constants.TOGGLE_OFF && !value) {
+                    return this._completeWithoutChange(methodName, callback);
                 }
 
                 if (powerState === airstage.constants.TOGGLE_OFF) {

@@ -28,6 +28,17 @@ class Accessory {
         );
     }
 
+    // Completes a set call without writing anything to the unit, because it
+    // is already in the requested state
+    _completeWithoutChange(methodName, callback) {
+        this.platform.log.debug(
+            '[' + this.constructor.name + '] call to ' + methodName +
+            ' successful, already in the requested state: nothing to change'
+        );
+
+        callback(null);
+    }
+
     _logMethodCall(methodName, value) {
         let logMessage = '[' + this.constructor.name + '] called ' + methodName;
 
