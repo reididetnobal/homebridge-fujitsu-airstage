@@ -2,6 +2,8 @@
 
 const Accessory = require('./accessory');
 const airstage = require('./../airstage');
+const operationModeMapping = require('./../mappings/operation-mode');
+const temperature = require('./../mappings/temperature');
 
 class TemperatureAccessory extends Accessory {
 
@@ -95,13 +97,10 @@ class TemperatureAccessory extends Accessory {
                                         return callback(error, null);
                                     }
 
-                                    if (temperatureDelta > 0) {
-                                        currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.COOL;
-                                    } else if (temperatureDelta < 0) {
-                                        currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.HEAT;
-                                    } else {
-                                        currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.OFF;
-                                    }
+                                    currentHeatingCoolingState = operationModeMapping.temperature.currentState(
+                                        operationMode,
+                                        temperatureDelta
+                                    );
 
                                     this._logMethodCallResult(methodName, null, currentHeatingCoolingState);
 
@@ -110,15 +109,7 @@ class TemperatureAccessory extends Accessory {
                             );
                         }
 
-                        if (operationMode === airstage.constants.OPERATION_MODE_COOL) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.COOL;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_DRY) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.COOL;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_FAN) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.OFF;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_HEAT) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.HEAT;
-                        }
+                        currentHeatingCoolingState = operationModeMapping.temperature.currentState(operationMode);
 
                         this._logMethodCallResult(methodName, null, currentHeatingCoolingState);
 
@@ -167,11 +158,7 @@ class TemperatureAccessory extends Accessory {
                             return callback(error, null);
                         }
 
-                        if (operationMode === airstage.constants.OPERATION_MODE_FAN) {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.OFF;
-                        } else {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.AUTO;
-                        }
+                        targetHeatingCoolingState = operationModeMapping.temperature.toHomeKit(operationMode);
 
                         this._logMethodCallResult(methodName, null, targetHeatingCoolingState);
 
@@ -301,11 +288,7 @@ class TemperatureAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (temperatureScale === airstage.constants.TEMPERATURE_SCALE_CELSIUS) {
-                    temperatureDisplayUnits = this.Characteristic.TemperatureDisplayUnits.CELSIUS;
-                } else if (temperatureScale === airstage.constants.TEMPERATURE_SCALE_FAHRENHEIT) {
-                    temperatureDisplayUnits = this.Characteristic.TemperatureDisplayUnits.FAHRENHEIT;
-                }
+                temperatureDisplayUnits = temperature.displayUnits.toHomeKit(temperatureScale);
 
                 this._logMethodCallResult(methodName, null, temperatureDisplayUnits);
 

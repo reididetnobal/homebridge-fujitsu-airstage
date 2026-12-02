@@ -4,21 +4,31 @@
 // temperatures are in Celsius.
 
 const constants = require('../airstage/constants');
+const homekit = require('./homekit');
+const operationMode = require('./operation-mode');
 
-function isOperationModeAuto(operationMode) {
-    return operationMode === constants.OPERATION_MODE_AUTO;
-}
+// Temperature scale <-> HomeKit TemperatureDisplayUnits
+const displayUnits = {
+    toHomeKit(scale) {
+        if (scale === constants.TEMPERATURE_SCALE_CELSIUS) {
+            return homekit.TemperatureDisplayUnits.CELSIUS;
+        } else if (scale === constants.TEMPERATURE_SCALE_FAHRENHEIT) {
+            return homekit.TemperatureDisplayUnits.FAHRENHEIT;
+        }
 
-function isOperationModeCooling(operationMode) {
-    return (
-        operationMode === constants.OPERATION_MODE_COOL ||
-        operationMode === constants.OPERATION_MODE_DRY
-    );
-}
+        return null;
+    },
 
-function isOperationModeHeating(operationMode) {
-    return operationMode === constants.OPERATION_MODE_HEAT;
-}
+    fromHomeKit(value) {
+        if (value === homekit.TemperatureDisplayUnits.CELSIUS) {
+            return constants.TEMPERATURE_SCALE_CELSIUS;
+        } else if (value === homekit.TemperatureDisplayUnits.FAHRENHEIT) {
+            return constants.TEMPERATURE_SCALE_FAHRENHEIT;
+        }
+
+        return null;
+    }
+};
 
 // Rounds to the nearest half degree
 function roundToHalfDegree(temperature) {
@@ -39,8 +49,8 @@ function closestValidTemperature(temperature) {
 // HomeKit shows are always derived from it:
 // - In auto mode they form a 1 degree range centered on the setpoint
 // - In every other mode they are both equal to the setpoint
-function thresholdTemperaturesForTargetTemperature(operationMode, targetTemperature) {
-    if (isOperationModeAuto(operationMode)) {
+function thresholdTemperaturesForTargetTemperature(mode, targetTemperature) {
+    if (operationMode.isAuto(mode)) {
         return {
             'cooling': (targetTemperature + 0.5),
             'heating': (targetTemperature - 0.5)
@@ -56,18 +66,18 @@ function thresholdTemperaturesForTargetTemperature(operationMode, targetTemperat
 // The setpoint to write for the given threshold temperatures (either may be
 // null when it wasn't written), or null when none of them is used by the
 // operation mode
-function targetTemperatureForThresholdTemperatures(operationMode, currentTargetTemperature, thresholds) {
+function targetTemperatureForThresholdTemperatures(mode, currentTargetTemperature, thresholds) {
     const cooling = (thresholds.cooling === undefined ? null : thresholds.cooling);
     const heating = (thresholds.heating === undefined ? null : thresholds.heating);
 
-    if (isOperationModeAuto(operationMode)) {
+    if (operationMode.isAuto(mode)) {
         // The thresholds are the setpoint +/- 0.5. The setpoint follows the
         // threshold that moved, so that it stays where it was dragged; only
         // when both moved (the whole range was dragged) is it their
         // midpoint. Rounded to the nearest half degree: HomeKit can send any
         // step while a threshold is dragged.
         const current = thresholdTemperaturesForTargetTemperature(
-            operationMode,
+            mode,
             currentTargetTemperature
         );
         const coolingMoved = (cooling !== null && cooling !== current.cooling);
@@ -82,9 +92,9 @@ function targetTemperatureForThresholdTemperatures(operationMode, currentTargetT
         }
 
         return currentTargetTemperature;
-    } else if (isOperationModeCooling(operationMode)) {
+    } else if (operationMode.isCooling(mode)) {
         return cooling;
-    } else if (isOperationModeHeating(operationMode)) {
+    } else if (operationMode.isHeating(mode)) {
         return heating;
     }
 
@@ -92,9 +102,7 @@ function targetTemperatureForThresholdTemperatures(operationMode, currentTargetT
 }
 
 module.exports = {
-    isOperationModeAuto,
-    isOperationModeCooling,
-    isOperationModeHeating,
+    displayUnits,
     roundToHalfDegree,
     closestValidTemperature,
     thresholdTemperaturesForTargetTemperature,

@@ -2,6 +2,8 @@
 
 const Accessory = require('./accessory');
 const airstage = require('./../airstage');
+const airflowDirectionMapping = require('./../mappings/airflow-direction');
+const fanSpeedMapping = require('./../mappings/fan-speed');
 
 class FanAccessory extends Accessory {
 
@@ -209,17 +211,7 @@ class FanAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (fanSpeed === airstage.constants.FAN_SPEED_AUTO) {
-                    value = 0;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_QUIET) {
-                    value = 25;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_LOW) {
-                    value = 50;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_MEDIUM) {
-                    value = 75;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_HIGH) {
-                    value = 100;
-                }
+                value = fanSpeedMapping.toHomeKit(fanSpeed);
 
                 this._logMethodCallResult(methodName, null, value);
 
@@ -233,21 +225,8 @@ class FanAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let fanSpeed = null;
-
-        // 0 is what getRotationSpeed reports for Auto, so it must map back to
-        // Auto (otherwise a scene captured in Auto would switch to Quiet)
-        if (value === 0) {
-            fanSpeed = airstage.constants.FAN_SPEED_AUTO;
-        } else if (value <= 25) {
-            fanSpeed = airstage.constants.FAN_SPEED_QUIET;
-        } else if (value <= 50) {
-            fanSpeed = airstage.constants.FAN_SPEED_LOW;
-        } else if (value <= 75) {
-            fanSpeed = airstage.constants.FAN_SPEED_MEDIUM;
-        } else if (value <= 100) {
-            fanSpeed = airstage.constants.FAN_SPEED_HIGH;
-        }
+        // 0 maps back to Auto (see mappings/fan-speed.js)
+        const fanSpeed = fanSpeedMapping.fromHomeKit(value);
 
         // Writes made while the slider is being dragged are batched by the
         // write coordinator, so only the last speed is written
@@ -270,11 +249,7 @@ class FanAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (swingState === airstage.constants.TOGGLE_ON) {
-                    value = this.Characteristic.SwingMode.SWING_ENABLED;
-                } else if (swingState === airstage.constants.TOGGLE_OFF) {
-                    value = this.Characteristic.SwingMode.SWING_DISABLED;
-                }
+                value = airflowDirectionMapping.swingMode.toHomeKit(swingState);
 
                 this._logMethodCallResult(methodName, null, value);
 
@@ -288,13 +263,7 @@ class FanAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let swingState = null;
-
-        if (value === this.Characteristic.SwingMode.SWING_ENABLED) {
-            swingState = airstage.constants.TOGGLE_ON;
-        } else if (value === this.Characteristic.SwingMode.SWING_DISABLED) {
-            swingState = airstage.constants.TOGGLE_OFF;
-        }
+        const swingState = airflowDirectionMapping.swingMode.fromHomeKit(value);
 
         this._write(methodName, { 'swing': swingState }, callback);
     }

@@ -2,6 +2,9 @@
 
 const Accessory = require('./accessory');
 const airstage = require('./../airstage');
+const airflowDirectionMapping = require('./../mappings/airflow-direction');
+const fanSpeedMapping = require('./../mappings/fan-speed');
+const operationModeMapping = require('./../mappings/operation-mode');
 const temperature = require('./../mappings/temperature');
 
 class HeaterCoolerAccessory extends Accessory {
@@ -168,29 +171,10 @@ class HeaterCoolerAccessory extends Accessory {
                                     return callback(error, null);
                                 }
 
-                                if (this._isOperationModeAuto(operationMode)) {
-                                    if (temperatureDelta > 0) {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.COOLING;
-                                    } else if (temperatureDelta < 0) {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.HEATING;
-                                    } else {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.IDLE;
-                                    }
-                                } else if (this._isOperationModeCooling(operationMode)) {
-                                    if (temperatureDelta > 0) {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.COOLING;
-                                    } else {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.IDLE;
-                                    }
-                                } else if (this._isOperationModeHeating(operationMode)) {
-                                    if (temperatureDelta < 0) {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.HEATING;
-                                    } else {
-                                        currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.IDLE;
-                                    }
-                                } else {
-                                    currentHeaterCoolerState = this.Characteristic.CurrentHeaterCoolerState.INACTIVE;
-                                }
+                                currentHeaterCoolerState = operationModeMapping.heaterCooler.currentState(
+                                    operationMode,
+                                    temperatureDelta
+                                );
 
                                 this._logMethodCallResult(methodName, null, currentHeaterCoolerState);
 
@@ -219,13 +203,7 @@ class HeaterCoolerAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (this._isOperationModeAuto(operationMode)) {
-                    targetHeaterCoolerState = this.Characteristic.TargetHeaterCoolerState.AUTO;
-                } else if (this._isOperationModeCooling(operationMode)) {
-                    targetHeaterCoolerState = this.Characteristic.TargetHeaterCoolerState.COOL;
-                } else if (this._isOperationModeHeating(operationMode)) {
-                    targetHeaterCoolerState = this.Characteristic.TargetHeaterCoolerState.HEAT;
-                }
+                targetHeaterCoolerState = operationModeMapping.heaterCooler.toHomeKit(operationMode);
 
                 this._logMethodCallResult(methodName, null, targetHeaterCoolerState);
 
@@ -239,15 +217,7 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let operationMode = null;
-
-        if (value === this.Characteristic.TargetHeaterCoolerState.AUTO) {
-            operationMode = airstage.constants.OPERATION_MODE_AUTO;
-        } else if (value === this.Characteristic.TargetHeaterCoolerState.COOL) {
-            operationMode = airstage.constants.OPERATION_MODE_COOL;
-        } else if (value === this.Characteristic.TargetHeaterCoolerState.HEAT) {
-            operationMode = airstage.constants.OPERATION_MODE_HEAT;
-        }
+        const operationMode = operationModeMapping.heaterCooler.fromHomeKit(value);
 
         // When the unit already has this mode there's nothing to write, and
         // the unit isn't powered on either: this accessory reports the mode
@@ -373,11 +343,7 @@ class HeaterCoolerAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (temperatureScale === airstage.constants.TEMPERATURE_SCALE_CELSIUS) {
-                    temperatureDisplayUnits = this.Characteristic.TemperatureDisplayUnits.CELSIUS;
-                } else if (temperatureScale === airstage.constants.TEMPERATURE_SCALE_FAHRENHEIT) {
-                    temperatureDisplayUnits = this.Characteristic.TemperatureDisplayUnits.FAHRENHEIT;
-                }
+                temperatureDisplayUnits = temperature.displayUnits.toHomeKit(temperatureScale);
 
                 this._logMethodCallResult(methodName, null, temperatureDisplayUnits);
 
@@ -391,13 +357,7 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let temperatureScale = null;
-
-        if (value === this.Characteristic.TemperatureDisplayUnits.FAHRENHEIT) {
-            temperatureScale = airstage.constants.TEMPERATURE_SCALE_FAHRENHEIT;
-        } else if (value === this.Characteristic.TemperatureDisplayUnits.CELSIUS) {
-            temperatureScale = airstage.constants.TEMPERATURE_SCALE_CELSIUS;
-        }
+        const temperatureScale = temperature.displayUnits.fromHomeKit(value);
 
         this.airstageClient.setTemperatureScale(
             temperatureScale,
@@ -456,17 +416,7 @@ class HeaterCoolerAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (fanSpeed === airstage.constants.FAN_SPEED_AUTO) {
-                    value = 0;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_QUIET) {
-                    value = 25;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_LOW) {
-                    value = 50;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_MEDIUM) {
-                    value = 75;
-                } else if (fanSpeed === airstage.constants.FAN_SPEED_HIGH) {
-                    value = 100;
-                }
+                value = fanSpeedMapping.toHomeKit(fanSpeed);
 
                 this._logMethodCallResult(methodName, null, value);
 
@@ -480,21 +430,8 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let fanSpeed = null;
-
-        // 0 is what getRotationSpeed reports for Auto, so it must map back to
-        // Auto (otherwise a scene captured in Auto would switch to Quiet)
-        if (value === 0) {
-            fanSpeed = airstage.constants.FAN_SPEED_AUTO;
-        } else if (value <= 25) {
-            fanSpeed = airstage.constants.FAN_SPEED_QUIET;
-        } else if (value <= 50) {
-            fanSpeed = airstage.constants.FAN_SPEED_LOW;
-        } else if (value <= 75) {
-            fanSpeed = airstage.constants.FAN_SPEED_MEDIUM;
-        } else if (value <= 100) {
-            fanSpeed = airstage.constants.FAN_SPEED_HIGH;
-        }
+        // 0 maps back to Auto (see mappings/fan-speed.js)
+        const fanSpeed = fanSpeedMapping.fromHomeKit(value);
 
         // Writes made while the slider is being dragged are batched by the
         // write coordinator, so only the last speed is written
@@ -517,11 +454,7 @@ class HeaterCoolerAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (swingState === airstage.constants.TOGGLE_ON) {
-                    value = this.Characteristic.SwingMode.SWING_ENABLED;
-                } else if (swingState === airstage.constants.TOGGLE_OFF) {
-                    value = this.Characteristic.SwingMode.SWING_DISABLED;
-                }
+                value = airflowDirectionMapping.swingMode.toHomeKit(swingState);
 
                 this._logMethodCallResult(methodName, null, value);
 
@@ -535,13 +468,7 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let swingState = null;
-
-        if (value === this.Characteristic.SwingMode.SWING_ENABLED) {
-            swingState = airstage.constants.TOGGLE_ON;
-        } else if (value === this.Characteristic.SwingMode.SWING_DISABLED) {
-            swingState = airstage.constants.TOGGLE_OFF;
-        }
+        const swingState = airflowDirectionMapping.swingMode.fromHomeKit(value);
 
         this._write(methodName, { 'swing': swingState }, callback);
     }
@@ -578,18 +505,6 @@ class HeaterCoolerAccessory extends Accessory {
                 );
             }).bind(this)
         );
-    }
-
-    _isOperationModeAuto(operationMode) {
-        return temperature.isOperationModeAuto(operationMode);
-    }
-
-    _isOperationModeCooling(operationMode) {
-        return temperature.isOperationModeCooling(operationMode);
-    }
-
-    _isOperationModeHeating(operationMode) {
-        return temperature.isOperationModeHeating(operationMode);
     }
 
     _refreshRelatedAccessoryCharacteristics() {

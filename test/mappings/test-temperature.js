@@ -105,3 +105,14 @@ test('mappings.temperature#targetTemperatureForThresholdTemperatures: dragging a
 
     assert.deepStrictEqual(setpoints, [20.5, 20.5, 20, 20, 20, 20, 20, 19.5, 19.5, 19.5]);
 });
+
+test('mappings.temperature.displayUnits maps both ways', () => {
+    [constants.TEMPERATURE_SCALE_CELSIUS, constants.TEMPERATURE_SCALE_FAHRENHEIT].forEach((scale) => {
+        assert.strictEqual(
+            temperature.displayUnits.fromHomeKit(temperature.displayUnits.toHomeKit(scale)),
+            scale
+        );
+    });
+    assert.strictEqual(temperature.displayUnits.toHomeKit('K'), null);
+    assert.strictEqual(temperature.displayUnits.fromHomeKit(2), null);
+});

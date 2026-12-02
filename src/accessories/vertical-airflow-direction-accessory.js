@@ -2,6 +2,7 @@
 
 const Accessory = require('./accessory');
 const airstage = require('./../airstage');
+const airflowDirectionMapping = require('./../mappings/airflow-direction');
 
 class VerticalAirflowDirectionAccessory extends Accessory {
 
@@ -68,11 +69,8 @@ class VerticalAirflowDirectionAccessory extends Accessory {
                             return callback(error, null);
                         }
 
-                        if (swingState === airstage.constants.TOGGLE_ON) {
-                            value = this.Characteristic.Active.INACTIVE;
-                        } else if (swingState === airstage.constants.TOGGLE_OFF) {
-                            value = this.Characteristic.Active.ACTIVE;
-                        }
+                        // Inverted: "active" means a fixed direction
+                        value = airflowDirectionMapping.vertical.activeToHomeKit(swingState);
 
                         this._logMethodCallResult(methodName, null, value);
 
@@ -88,13 +86,7 @@ class VerticalAirflowDirectionAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let swingState = null;
-
-        if (value === this.Characteristic.Active.ACTIVE) {
-            swingState = airstage.constants.TOGGLE_OFF;
-        } else if (value === this.Characteristic.Active.INACTIVE) {
-            swingState = airstage.constants.TOGGLE_ON;
-        }
+        const swingState = airflowDirectionMapping.vertical.swingStateFromActive(value);
 
         this.airstageClient.getPowerState(
             this.deviceId,
@@ -234,15 +226,7 @@ class VerticalAirflowDirectionAccessory extends Accessory {
                             return callback(error, null);
                         }
 
-                        if (airflowVerticalDirection === 1) {
-                            value = 25;
-                        } else if (airflowVerticalDirection === 2) {
-                            value = 50;
-                        } else if (airflowVerticalDirection === 3) {
-                            value = 75
-                        } else if (airflowVerticalDirection === 4) {
-                            value = 100;
-                        }
+                        value = airflowDirectionMapping.vertical.toHomeKit(airflowVerticalDirection);
 
                         this._logMethodCallResult(methodName, null, value);
 
@@ -265,17 +249,7 @@ class VerticalAirflowDirectionAccessory extends Accessory {
             return this._completeWithoutChange(methodName, callback);
         }
 
-        let airflowVerticalDirection = null;
-
-        if (value <= 25) {
-            airflowVerticalDirection = 1;
-        } else if (value <= 50) {
-            airflowVerticalDirection = 2;
-        } else if (value <= 75) {
-            airflowVerticalDirection = 3;
-        } else if (value <= 100) {
-            airflowVerticalDirection = 4;
-        }
+        const airflowVerticalDirection = airflowDirectionMapping.vertical.fromHomeKit(value);
 
         // Writes made while the slider is being dragged are batched by the
         // write coordinator, so only the last position is written. A fixed

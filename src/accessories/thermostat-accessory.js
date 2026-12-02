@@ -2,6 +2,8 @@
 
 const Accessory = require('./accessory');
 const airstage = require('./../airstage');
+const operationModeMapping = require('./../mappings/operation-mode');
+const temperature = require('./../mappings/temperature');
 
 class ThermostatAccessory extends Accessory {
 
@@ -89,13 +91,10 @@ class ThermostatAccessory extends Accessory {
                                         return callback(error, null);
                                     }
 
-                                    if (temperatureDelta > 0) {
-                                        currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.COOL;
-                                    } else if (temperatureDelta < 0) {
-                                        currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.HEAT;
-                                    } else {
-                                        currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.OFF;
-                                    }
+                                    currentHeatingCoolingState = operationModeMapping.thermostat.currentState(
+                                        operationMode,
+                                        temperatureDelta
+                                    );
 
                                     this._logMethodCallResult(methodName, null, currentHeatingCoolingState);
 
@@ -104,15 +103,7 @@ class ThermostatAccessory extends Accessory {
                             );
                         }
 
-                        if (operationMode === airstage.constants.OPERATION_MODE_COOL) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.COOL;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_DRY) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.COOL;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_FAN) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.OFF;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_HEAT) {
-                            currentHeatingCoolingState = this.Characteristic.CurrentHeatingCoolingState.HEAT;
-                        }
+                        currentHeatingCoolingState = operationModeMapping.thermostat.currentState(operationMode);
 
                         this._logMethodCallResult(methodName, null, currentHeatingCoolingState);
 
@@ -155,17 +146,7 @@ class ThermostatAccessory extends Accessory {
                             return callback(error, null);
                         }
 
-                        if (operationMode === airstage.constants.OPERATION_MODE_COOL) {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.COOL;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_DRY) {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.COOL;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_FAN) {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.OFF;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_HEAT) {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.HEAT;
-                        } else if (operationMode === airstage.constants.OPERATION_MODE_AUTO) {
-                            targetHeatingCoolingState = this.Characteristic.TargetHeatingCoolingState.AUTO;
-                        }
+                        targetHeatingCoolingState = operationModeMapping.thermostat.toHomeKit(operationMode);
 
                         this._logMethodCallResult(methodName, null, targetHeatingCoolingState);
 
@@ -181,15 +162,8 @@ class ThermostatAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let operationMode = null;
-
-        if (value === this.Characteristic.TargetHeatingCoolingState.COOL) {
-            operationMode = airstage.constants.OPERATION_MODE_COOL;
-        } else if (value === this.Characteristic.TargetHeatingCoolingState.HEAT) {
-            operationMode = airstage.constants.OPERATION_MODE_HEAT;
-        } else if (value === this.Characteristic.TargetHeatingCoolingState.AUTO) {
-            operationMode = airstage.constants.OPERATION_MODE_AUTO;
-        }
+        // Null for OFF (which turns the unit off)
+        const operationMode = operationModeMapping.thermostat.fromHomeKit(value);
 
         this.airstageClient.getPowerState(
             this.deviceId,
@@ -305,11 +279,7 @@ class ThermostatAccessory extends Accessory {
                     return callback(error, null);
                 }
 
-                if (temperatureScale === airstage.constants.TEMPERATURE_SCALE_CELSIUS) {
-                    temperatureDisplayUnits = this.Characteristic.TemperatureDisplayUnits.CELSIUS;
-                } else if (temperatureScale === airstage.constants.TEMPERATURE_SCALE_FAHRENHEIT) {
-                    temperatureDisplayUnits = this.Characteristic.TemperatureDisplayUnits.FAHRENHEIT;
-                }
+                temperatureDisplayUnits = temperature.displayUnits.toHomeKit(temperatureScale);
 
                 this._logMethodCallResult(methodName, null, temperatureDisplayUnits);
 
@@ -323,13 +293,7 @@ class ThermostatAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        let temperatureScale = null;
-
-        if (value === this.Characteristic.TemperatureDisplayUnits.FAHRENHEIT) {
-            temperatureScale = airstage.constants.TEMPERATURE_SCALE_FAHRENHEIT;
-        } else if (value === this.Characteristic.TemperatureDisplayUnits.CELSIUS) {
-            temperatureScale = airstage.constants.TEMPERATURE_SCALE_CELSIUS;
-        }
+        const temperatureScale = temperature.displayUnits.fromHomeKit(value);
 
         this.airstageClient.setTemperatureScale(
             temperatureScale,
