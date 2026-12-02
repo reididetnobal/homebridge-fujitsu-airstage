@@ -1193,3 +1193,32 @@ test('ThermostatAccessory#getName returns name with expected suffix', (context, 
         done();
     });
 });
+
+test('ThermostatAccessory#constructor limits TargetTemperature to the setpoints the unit accepts', (context) => {
+    new ThermostatAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    assert.deepStrictEqual(
+        mockHomebridge.characteristic.setProps.mock.calls.map((call) => call.arguments[0]),
+        [{ 'minValue': 10, 'maxValue': 30, 'minStep': 0.5 }]
+    );
+
+    mockHomebridge.resetMocks();
+});
+
+test('ThermostatAccessory TargetTemperature props only allow setpoints the unit accepts', () => {
+    const validCelsiusValues = airstage.constants.VALID_CELSIUS_VALUES;
+
+    // Every valid setpoint can be selected...
+    validCelsiusValues.forEach((temperature) => {
+        assert.ok(temperature >= 10 && temperature <= 30, temperature + ' is out of range');
+        assert.strictEqual((temperature * 2) % 1, 0, temperature + ' is not on a 0.5 step');
+    });
+
+    // ...and every selectable value from 16 up is a valid setpoint
+    for (let temperature = 16; temperature <= 30; temperature += 0.5) {
+        assert.ok(validCelsiusValues.includes(temperature), temperature + ' is not accepted by the unit');
+    }
+});

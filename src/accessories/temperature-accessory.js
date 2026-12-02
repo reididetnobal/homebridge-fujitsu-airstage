@@ -28,6 +28,13 @@ class TemperatureAccessory extends Accessory {
 
         this.dynamicServiceCharacteristics.push(this.Characteristic.TargetTemperature);
         this.service.getCharacteristic(this.Characteristic.TargetTemperature)
+            // The setpoints the unit accepts: 10 (minimum heat), then 16 to
+            // 30 in half degrees (HomeKit's default is 10 to 38 in 0.1)
+            .setProps({
+                'minValue': 10,
+                'maxValue': 30,
+                'minStep': 0.5
+            })
             .on('get', this.getTargetTemperature.bind(this))
             .on('set', this.setTargetTemperature.bind(this));
 
