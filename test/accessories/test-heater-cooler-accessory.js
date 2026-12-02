@@ -1978,7 +1978,8 @@ test('HeaterCoolerAccessory#constructor limits the threshold temperatures to hal
 
     const props = mockHomebridge.characteristic.setProps.mock.calls.map((call) => call.arguments[0]);
 
-    assert.deepStrictEqual(props, [
+    // Cooling and heating thresholds come first
+    assert.deepStrictEqual(props.slice(0, 2), [
         { 'minValue': 10, 'maxValue': 30.5, 'minStep': 0.5 },
         { 'minValue': 9.5, 'maxValue': 30, 'minStep': 0.5 }
     ]);
@@ -2042,4 +2043,66 @@ test('HeaterCoolerAccessory in auto mode follows the threshold that moved when b
 
     heaterCoolerAccessory.setHeatingThresholdTemperature(20.5, callback);
     heaterCoolerAccessory.setCoolingThresholdTemperature(22.5, callback);
+});
+
+test('HeaterCoolerAccessory#constructor limits RotationSpeed to one step per fan speed', (context) => {
+    new HeaterCoolerAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    // Cooling and heating thresholds, then the rotation speed
+    assert.deepStrictEqual(
+        mockHomebridge.characteristic.setProps.mock.calls.map((call) => call.arguments[0]),
+        [
+            { 'minValue': 10, 'maxValue': 30.5, 'minStep': 0.5 },
+            { 'minValue': 9.5, 'maxValue': 30, 'minStep': 0.5 },
+            { 'minValue': 0, 'maxValue': 100, 'minStep': 25 }
+        ]
+    );
+
+    mockHomebridge.resetMocks();
+});
+
+[0, 25, 50, 75, 100].forEach((rotationSpeed) => {
+    test('HeaterCoolerAccessory#getRotationSpeed returns ' + rotationSpeed + ' after setRotationSpeed(' + rotationSpeed + ')', (context, done) => {
+        let deviceFanSpeed = null;
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'getFanSpeed',
+            (deviceId, callback) => {
+                callback(null, deviceFanSpeed);
+            }
+        );
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'setFanSpeed',
+            (deviceId, fanSpeed, callback) => {
+                deviceFanSpeed = fanSpeed;
+
+                callback(null);
+            }
+        );
+        const accessory = new HeaterCoolerAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        accessory.setRotationSpeed(
+            rotationSpeed,
+            function(error) {
+                assert.strictEqual(error, null);
+
+                accessory.getRotationSpeed(function(error, value) {
+                    assert.strictEqual(error, null);
+                    assert.strictEqual(value, rotationSpeed);
+
+                    mockHomebridge.resetMocks();
+
+                    done();
+                });
+            },
+            false
+        );
+    });
 });

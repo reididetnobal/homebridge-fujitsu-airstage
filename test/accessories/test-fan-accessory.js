@@ -957,3 +957,60 @@ test('FanAccessory#getName returns name with expected suffix', (context, done) =
         done();
     });
 });
+
+test('FanAccessory#constructor limits RotationSpeed to one step per fan speed', (context) => {
+    new FanAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    assert.deepStrictEqual(
+        mockHomebridge.characteristic.setProps.mock.calls.map((call) => call.arguments[0]),
+        [{ 'minValue': 0, 'maxValue': 100, 'minStep': 25 }]
+    );
+
+    mockHomebridge.resetMocks();
+});
+
+[0, 25, 50, 75, 100].forEach((rotationSpeed) => {
+    test('FanAccessory#getRotationSpeed returns ' + rotationSpeed + ' after setRotationSpeed(' + rotationSpeed + ')', (context, done) => {
+        let deviceFanSpeed = null;
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'getFanSpeed',
+            (deviceId, callback) => {
+                callback(null, deviceFanSpeed);
+            }
+        );
+        context.mock.method(
+            platformAccessory.context.airstageClient,
+            'setFanSpeed',
+            (deviceId, fanSpeed, callback) => {
+                deviceFanSpeed = fanSpeed;
+
+                callback(null);
+            }
+        );
+        const accessory = new FanAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        accessory.setRotationSpeed(
+            rotationSpeed,
+            function(error) {
+                assert.strictEqual(error, null);
+
+                accessory.getRotationSpeed(function(error, value) {
+                    assert.strictEqual(error, null);
+                    assert.strictEqual(value, rotationSpeed);
+
+                    mockHomebridge.resetMocks();
+
+                    done();
+                });
+            },
+            false
+        );
+    });
+});

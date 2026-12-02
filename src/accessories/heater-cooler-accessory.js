@@ -64,6 +64,13 @@ class HeaterCoolerAccessory extends Accessory {
 
         this.dynamicServiceCharacteristics.push(this.Characteristic.RotationSpeed);
         this.service.getCharacteristic(this.Characteristic.RotationSpeed)
+            // One step per fan speed: 0 = Auto, 25 = Quiet, 50 = Low,
+            // 75 = Medium, 100 = High
+            .setProps({
+                'minValue': 0,
+                'maxValue': 100,
+                'minStep': 25
+            })
             .on('get', this.getRotationSpeed.bind(this))
             .on('set', this.setRotationSpeed.bind(this));
 
@@ -500,7 +507,11 @@ class HeaterCoolerAccessory extends Accessory {
 
         let fanSpeed = null;
 
-        if (value <= 25) {
+        // 0 is what getRotationSpeed reports for Auto, so it must map back to
+        // Auto (otherwise a scene captured in Auto would switch to Quiet)
+        if (value === 0) {
+            fanSpeed = airstage.constants.FAN_SPEED_AUTO;
+        } else if (value <= 25) {
             fanSpeed = airstage.constants.FAN_SPEED_QUIET;
         } else if (value <= 50) {
             fanSpeed = airstage.constants.FAN_SPEED_LOW;

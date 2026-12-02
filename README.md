@@ -81,6 +81,10 @@ This accessory allows you to control the fan speed, fan mode (auto/manual),
 oscillation state (on/off), and power state (on/off) of your device.
 This is enabled by default.
 
+The fan speed slider has one step per speed: 0% is Auto, 25% is Quiet, 50% is
+Low, 75% is Medium and 100% is High. The fan speed of the Heater Cooler
+accessory works the same way.
+
 ### Vertical Airflow Direction
 
 This accessory allows you to control the position of the vertical slats of
