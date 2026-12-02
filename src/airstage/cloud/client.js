@@ -260,24 +260,6 @@ class Client {
                     return callback(error, null);
                 }
 
-                if (operationMode === constants.OPERATION_MODE_DRY) {
-                    // These things automatically happen on the Airstage side
-                    // when turning on dry mode, so let's update
-                    // them in the local device cache:
-                    // - The fan speed is set to "AUTO"
-                    this._setDeviceParameterCache(
-                        deviceId,
-                        {
-                            'parameters': [
-                                {
-                                    'name': constants.PARAMETER_FAN_SPEED,
-                                    'value': constants.PARAMETER_FAN_SPEED_AUTO
-                                }
-                            ]
-                        }
-                    );
-                }
-
                 if (device.parameters) {
                     result = this._parameterValueToOperationMode(
                         device.parameters[constants.PARAMETER_OPERATION_MODE]
@@ -769,34 +751,90 @@ class Client {
 
     setParameter(deviceId, name, value, callback) {
         const deviceSubId = '0';
+        const values = {};
+        values[name] = value;
 
         this._apiClient.postDevicesSetParametersRequest(
             deviceId,
             deviceSubId,
             name,
             value,
-            (function(result) {
-                let requestId = null;
-
-                if (this._isInvalidTokenResult(result)) {
-                    return callback('Invalid access token', null);
-                }
-
-                if (result.error) {
-                    return callback(result.error, null);
-                }
-
-                if (result.response) {
-                    requestId = result.response.reqId;
-                }
-
-                this._pollRequestStatus(
-                    deviceId,
-                    requestId,
-                    callback
-                );
-            }).bind(this)
+            this._onSetParametersRequestResult(deviceId, values, callback)
         );
+    }
+
+    // Writes several parameters in a single request. `values` maps
+    // parameter names to parameter values.
+    setParameters(deviceId, values, callback) {
+        const deviceSubId = '0';
+        const names = Object.keys(values);
+
+        if (names.length === 1) {
+            return this.setParameter(deviceId, names[0], values[names[0]], callback);
+        }
+
+        this._apiClient.postDevicesSetParametersRequestForParameters(
+            deviceId,
+            deviceSubId,
+            names.map(function(name) {
+                return {
+                    'desiredValue': values[name],
+                    'name': name
+                };
+            }),
+            this._onSetParametersRequestResult(deviceId, values, callback)
+        );
+    }
+
+    _onSetParametersRequestResult(deviceId, values, callback) {
+        return (function(result) {
+            let requestId = null;
+
+            if (this._isInvalidTokenResult(result)) {
+                return callback('Invalid access token', null);
+            }
+
+            if (result.error) {
+                return callback(result.error, null);
+            }
+
+            if (result.response) {
+                requestId = result.response.reqId;
+            }
+
+            this._pollRequestStatus(
+                deviceId,
+                requestId,
+                (function(error, device) {
+                    if (error) {
+                        return callback(error, null);
+                    }
+
+                    this._applyParameterSideEffects(deviceId, values);
+
+                    callback(null, device);
+                }).bind(this)
+            );
+        }).bind(this);
+    }
+
+    // Updates the local device cache with what automatically happens on the
+    // Airstage side after a write
+    _applyParameterSideEffects(deviceId, values) {
+        if (values[constants.PARAMETER_OPERATION_MODE] === constants.PARAMETER_OPERATION_MODE_DRY) {
+            // Turning on dry mode sets the fan speed to "AUTO"
+            this._setDeviceParameterCache(
+                deviceId,
+                {
+                    'parameters': [
+                        {
+                            'name': constants.PARAMETER_FAN_SPEED,
+                            'value': constants.PARAMETER_FAN_SPEED_AUTO
+                        }
+                    ]
+                }
+            );
+        }
     }
 
     getRequestStatus(deviceId, requestId, callback) {

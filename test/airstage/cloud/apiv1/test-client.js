@@ -783,3 +783,45 @@ test('airstage.cloud.apiv1.Client#getGroups with "Access token not set" error', 
         done();
     });
 });
+
+test('airstage.cloud.apiv1.Client#postDevicesSetParametersRequestForParameters sends every parameter in one request', (context, done) => {
+    // Recorded before calling back (mock.calls is only updated once the
+    // mocked method returns)
+    const calls = [];
+    context.mock.method(
+        clientWithAccessToken,
+        '_makeHttpsRequest',
+        (requestOptions, requestBodyJson, callback) => {
+            calls.push([requestOptions, requestBodyJson]);
+            let result = structuredClone(airstage.cloud.apiv1.constants.REQUEST_RESULT);
+            result.response = {'reqId': '54321'};
+
+            callback(result);
+        }
+    );
+
+    clientWithAccessToken.postDevicesSetParametersRequestForParameters(
+        '12345',
+        '0',
+        [
+            { 'desiredValue': '1', 'name': 'iu_onoff' },
+            { 'desiredValue': '215', 'name': 'iu_set_tmp' }
+        ],
+        (result) => {
+            const requestOptions = calls[0][0];
+
+            assert.strictEqual(result.error, null);
+            assert.strictEqual(requestOptions.method, 'POST');
+            assert.strictEqual(requestOptions.path, '/apiv1/devices/12345/set_parameters_request');
+            assert.deepStrictEqual(JSON.parse(calls[0][1]), {
+                'deviceSubId': '0',
+                'parameters': [
+                    { 'desiredValue': '1', 'name': 'iu_onoff' },
+                    { 'desiredValue': '215', 'name': 'iu_set_tmp' }
+                ]
+            });
+
+            done();
+        }
+    );
+});

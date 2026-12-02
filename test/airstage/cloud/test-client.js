@@ -2430,3 +2430,92 @@ test('airstage.cloud.Client#setParameter calls _apiClient.postDevicesSetParamete
         done();
     });
 });
+
+test('airstage.cloud.Client#setParameters writes several parameters in a single request', (context, done) => {
+    // Recorded before calling back (mock.calls is only updated once the
+    // mocked method returns)
+    const calls = [];
+    context.mock.method(
+        clientWithAccessToken._apiClient,
+        'postDevicesSetParametersRequestForParameters',
+        (deviceId, deviceSubId, parameters, callback) => {
+            calls.push([deviceId, deviceSubId, parameters]);
+            callback({'error': null, 'response': {'reqId': '54321'}});
+        }
+    );
+    context.mock.method(
+        clientWithAccessToken._apiClient,
+        'getDevicesRequest',
+        (deviceId, requestId, callback) => {
+            assert.strictEqual(requestId, '54321');
+
+            callback({'error': null, 'response': {
+                'status': 'complete',
+                'result': 'success',
+                'parameters': [
+                    { 'name': 'iu_onoff', 'value': '1' },
+                    { 'name': 'iu_op_mode', 'value': '2' }
+                ]
+            }});
+        }
+    );
+    clientWithAccessToken.resetDeviceCache('12345');
+
+    clientWithAccessToken.setParameters('12345', { 'iu_onoff': '1', 'iu_op_mode': '2' }, (error, result) => {
+        assert.strictEqual(error, null);
+        assert.deepStrictEqual(calls.map((call) => call.slice(0, 2)), [['12345', '0']]);
+        assert.deepStrictEqual(calls[0][2], [
+            { 'desiredValue': '1', 'name': 'iu_onoff' },
+            { 'desiredValue': '2', 'name': 'iu_op_mode' }
+        ]);
+
+        // Dry mode sets the fan speed to "AUTO" on the Airstage side
+        clientWithAccessToken.getFanSpeed('12345', (error, result) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(result, 'AUTO');
+
+            done();
+        });
+    });
+});
+
+test('airstage.cloud.Client#setParameters with a single parameter uses postDevicesSetParametersRequest', (context, done) => {
+    const calls = [];
+    context.mock.method(
+        clientWithAccessToken._apiClient,
+        'postDevicesSetParametersRequest',
+        (deviceId, deviceSubId, parameterName, parameterValue, callback) => {
+            calls.push([deviceId, deviceSubId, parameterName, parameterValue]);
+            callback({'error': 'Error', 'response': null});
+        }
+    );
+
+    clientWithAccessToken.setParameters('12345', { 'iu_economy': '1' }, (error, result) => {
+        assert.strictEqual(error, 'Error');
+        assert.deepStrictEqual(calls, [['12345', '0', 'iu_economy', '1']]);
+
+        done();
+    });
+});
+
+test('airstage.cloud.Client#setParameters with "Invalid access token" error', (context, done) => {
+    context.mock.method(
+        clientWithAccessToken._apiClient,
+        'postDevicesSetParametersRequestForParameters',
+        (deviceId, deviceSubId, parameters, callback) => {
+            callback({'error': 401, 'response': {'code': 'SC0001'}});
+        }
+    );
+    context.mock.method(
+        clientWithAccessToken,
+        '_isInvalidTokenResult',
+        () => true
+    );
+
+    clientWithAccessToken.setParameters('12345', { 'iu_onoff': '1', 'iu_economy': '1' }, (error, result) => {
+        assert.strictEqual(error, 'Invalid access token');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});

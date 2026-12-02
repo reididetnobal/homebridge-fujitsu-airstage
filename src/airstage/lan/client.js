@@ -140,24 +140,6 @@ class Client {
                     return callback(error, null);
                 }
 
-                if (operationMode === constants.OPERATION_MODE_DRY) {
-                    // These things automatically happen on the device side
-                    // when turning on dry mode, so let's update
-                    // them in the local device cache:
-                    // - The fan speed is set to "AUTO"
-                    this._setDeviceParameterCache(
-                        deviceId,
-                        {
-                            'parameters': [
-                                {
-                                    'name': constants.PARAMETER_FAN_SPEED,
-                                    'value': constants.PARAMETER_FAN_SPEED_AUTO
-                                }
-                            ]
-                        }
-                    );
-                }
-
                 if (device.parameters) {
                     result = this._parameterValueToOperationMode(
                         device.parameters[constants.PARAMETER_OPERATION_MODE]
@@ -648,6 +630,15 @@ class Client {
     }
 
     setParameter(deviceId, name, value, callback) {
+        const values = {};
+        values[name] = value;
+
+        this.setParameters(deviceId, values, callback);
+    }
+
+    // Writes several parameters in a single SetParam request. `values` maps
+    // parameter names to parameter values.
+    setParameters(deviceId, values, callback) {
         const deviceSubId = '0';
         const hostname = this._getHostnameForDeviceId(deviceId);
 
@@ -655,18 +646,17 @@ class Client {
             return callback('No hostname for device ID: ' + deviceId, null);
         }
 
-        const postSetParamValue = {};
-        postSetParamValue[name] = value;
-
         this._apiClient.postSetParam(
             hostname,
             deviceId,
             deviceSubId,
-            postSetParamValue,
+            values,
             (function(result) {
                 if (result.error) {
                     return callback(result.error, null);
                 }
+
+                this._applyParameterSideEffects(deviceId, values);
 
                 let deviceParameters = null;
 
@@ -690,6 +680,25 @@ class Client {
                 });
             }).bind(this)
         );
+    }
+
+    // Updates the local device cache with what automatically happens on the
+    // device side after a write
+    _applyParameterSideEffects(deviceId, values) {
+        if (values[constants.PARAMETER_OPERATION_MODE] === constants.PARAMETER_OPERATION_MODE_DRY) {
+            // Turning on dry mode sets the fan speed to "AUTO"
+            this._setDeviceParameterCache(
+                deviceId,
+                {
+                    'parameters': [
+                        {
+                            'name': constants.PARAMETER_FAN_SPEED,
+                            'value': constants.PARAMETER_FAN_SPEED_AUTO
+                        }
+                    ]
+                }
+            );
+        }
     }
 
     getDevices(limit, callback) {

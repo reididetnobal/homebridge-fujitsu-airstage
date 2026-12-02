@@ -2370,3 +2370,66 @@ test('airstage.lan.Client#refreshDeviceCache calls _apiClient.postGetParam with 
         done();
     });
 });
+
+test('airstage.lan.Client#setParameters writes several parameters in a single postSetParam call', (context, done) => {
+    const expectedResponse = {
+        'value': {
+            'iu_onoff': '1',
+            'iu_op_mode': '2',
+            'iu_set_tmp': '215'
+        },
+        'result': 'OK',
+        'error': ''
+    };
+    // Recorded before calling back (mock.calls is only updated once the
+    // mocked method returns)
+    const calls = [];
+    context.mock.method(
+        clientWithCelsius._apiClient,
+        'postSetParam',
+        (hostname, deviceId, deviceSubId, value, callback) => {
+            calls.push([hostname, deviceId, deviceSubId, value]);
+            callback({'error': null, 'response': expectedResponse});
+        }
+    );
+    clientWithCelsius.resetDeviceCache('39FFBB9D6EBA');
+
+    clientWithCelsius.setParameters(
+        '39FFBB9D6EBA',
+        {
+            'iu_onoff': '1',
+            'iu_op_mode': '2',
+            'iu_set_tmp': '215'
+        },
+        (error, result) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(calls.length, 1);
+            assert.strictEqual(calls[0][0], '1.2.3.4');
+            assert.deepStrictEqual(calls[0][3], {
+                'iu_onoff': '1',
+                'iu_op_mode': '2',
+                'iu_set_tmp': '215'
+            });
+
+            // Dry mode sets the fan speed to "AUTO" on the device side
+            clientWithCelsius.getDevice('39FFBB9D6EBA', (error, result) => {
+                assert.strictEqual(error, null);
+                assert.strictEqual(result.parameters['iu_onoff'], '1');
+                assert.strictEqual(result.parameters['iu_op_mode'], '2');
+                assert.strictEqual(result.parameters['iu_set_tmp'], '215');
+                assert.strictEqual(result.parameters['iu_fan_spd'], '0');
+
+                done();
+            });
+        }
+    );
+});
+
+test('airstage.lan.Client#setParameters with an unknown device', (context, done) => {
+    clientWithCelsius.setParameters('unknown', { 'iu_onoff': '1' }, (error, result) => {
+        assert.strictEqual(error, 'No hostname for device ID: unknown');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});

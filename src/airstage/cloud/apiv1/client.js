@@ -135,16 +135,27 @@ class Client {
 
     // POST /apiv1/devices/[deviceId]/set_parameters_request
     postDevicesSetParametersRequest(deviceId, deviceSubId, parameterName, parameterValue, callback) {
-        const path = constants.PATH_DEVICES_SET_PARAMETERS_REQUEST
-            .replace('%1', deviceId);
-        const requestBody = {
-            'deviceSubId': deviceSubId,
-            'parameters': [
+        this.postDevicesSetParametersRequestForParameters(
+            deviceId,
+            deviceSubId,
+            [
                 {
                     'desiredValue': parameterValue,
                     'name': parameterName
                 }
-            ]
+            ],
+            callback
+        );
+    }
+
+    // POST /apiv1/devices/[deviceId]/set_parameters_request, with several
+    // parameters ([{ 'name': ..., 'desiredValue': ... }])
+    postDevicesSetParametersRequestForParameters(deviceId, deviceSubId, parameters, callback) {
+        const path = constants.PATH_DEVICES_SET_PARAMETERS_REQUEST
+            .replace('%1', deviceId);
+        const requestBody = {
+            'deviceSubId': deviceSubId,
+            'parameters': parameters
         };
 
         this._makePostRequest(
