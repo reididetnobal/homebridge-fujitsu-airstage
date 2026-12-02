@@ -189,6 +189,15 @@
                 "type": "boolean",
                 "default": true
             },
+            "fanTileCanPowerOff": {
+                "title": "Turning the fan off turns the unit off",
+                "description": "When unchecked, turning the Fan accessory off is ignored (it switches back on in HomeKit), so a scene or an accidental tap on the fan can't turn the unit off. The Thermostat and Heater Cooler accessories still can.",
+                "type": "boolean",
+                "default": true,
+                "condition": {
+                    "functionBody": "return model.enableFan !== false;"
+                }
+            },
             "enableVerticalAirflowDirection": {
                 "title": "Enable vertical airflow direction control",
                 "type": "boolean",

@@ -90,6 +90,23 @@ class FanAccessory extends Accessory {
             powerState = airstage.constants.TOGGLE_OFF;
         }
 
+        // With fanTileCanPowerOff disabled, the fan can't turn the unit off
+        // (e.g. from a scene, or an accidental tap): the write is ignored,
+        // and HomeKit gets the actual state back
+        if (powerState === airstage.constants.TOGGLE_OFF && !this._canPowerOff()) {
+            this.platform.log.debug(
+                '[' + this.constructor.name + '] ' + methodName +
+                ': ignored, the fan can\'t turn the unit off (fanTileCanPowerOff is disabled)'
+            );
+
+            callback(null);
+
+            // Once HomeKit has applied the value it wrote
+            setImmediate(this._refreshDynamicServiceCharacteristics.bind(this));
+
+            return;
+        }
+
         this._write(methodName, { 'power': powerState }, callback);
     }
 
@@ -297,6 +314,13 @@ class FanAccessory extends Accessory {
         }
 
         this._write(methodName, { 'swing': swingState }, callback);
+    }
+
+    // Whether turning the fan off turns the unit off (the default)
+    _canPowerOff() {
+        const config = (this.platform.config || {});
+
+        return (config.fanTileCanPowerOff !== false);
     }
 
     _refreshRelatedAccessoryCharacteristics() {
