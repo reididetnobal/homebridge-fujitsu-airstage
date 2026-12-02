@@ -1294,11 +1294,16 @@ for (const methodName of ['setCoolingThresholdTemperature', 'setHeatingThreshold
     ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_FAN, 22, 21.5, null],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_HEAT, 22, 21.5, 21.5],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_COOL, 22, 21.5, null],
-    // Auto mode: a 1 degree range is centered on the target temperature, so
-    // moving one threshold by half a degree moves the target by half a degree
+    // Auto mode: a 1 degree range is centered on the target temperature, and
+    // it follows the threshold that was moved (which stays where it was put)
     ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 22, 21.5],
     ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 23, 22.5],
-    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 21.5, 23, 22],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 21.5, 23, 22.5],
+    // In-between values (HomeKit may send any step while dragging) go to the
+    // nearest half degree
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 19.8, 20.5],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 19.7, 20],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 21.3, 21],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 22, 22.5],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21, 21.5],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21.5, 22]
@@ -1963,4 +1968,78 @@ test('HeaterCoolerAccessory#setSwingMode called with SWING_DISABLED', (context, 
 
         done();
     });
+});
+
+test('HeaterCoolerAccessory#constructor limits the threshold temperatures to half degrees in the unit\'s range', (context) => {
+    new HeaterCoolerAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    const props = mockHomebridge.characteristic.setProps.mock.calls.map((call) => call.arguments[0]);
+
+    assert.deepStrictEqual(props, [
+        { 'minValue': 10, 'maxValue': 30.5, 'minStep': 0.5 },
+        { 'minValue': 9.5, 'maxValue': 30, 'minStep': 0.5 }
+    ]);
+
+    mockHomebridge.resetMocks();
+});
+
+test('HeaterCoolerAccessory dragging a threshold in auto mode moves the target temperature one way only', async (context) => {
+    // Found on a unit: dragging the heating threshold down in 0.1 steps made
+    // the target temperature flip between 20.0 and 20.5 at every step
+    const device = mockThresholdDevice(context, airstage.constants.OPERATION_MODE_AUTO, 20.5);
+    const heaterCoolerAccessory = new HeaterCoolerAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+    const targetTemperatures = [];
+
+    for (const heating of [19.9, 19.8, 19.7, 19.6, 19.5, 19.4, 19.3, 19.2, 19.1, 19.0]) {
+        await new Promise((resolve, reject) => {
+            heaterCoolerAccessory.setHeatingThresholdTemperature(
+                heating,
+                (error) => (error ? reject(error) : resolve())
+            );
+        });
+
+        targetTemperatures.push(device.targetTemperature);
+    }
+
+    assert.deepStrictEqual(
+        targetTemperatures,
+        [20.5, 20.5, 20, 20, 20, 20, 20, 19.5, 19.5, 19.5]
+    );
+
+    mockHomebridge.resetMocks();
+});
+
+test('HeaterCoolerAccessory in auto mode follows the threshold that moved when both are written', (context, done) => {
+    // HomeKit may write the unchanged threshold too
+    const device = mockThresholdDevice(context, airstage.constants.OPERATION_MODE_AUTO, 22);
+    const heaterCoolerAccessory = new HeaterCoolerAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+    let remaining = 2;
+    const callback = function(error) {
+        assert.strictEqual(error, null);
+
+        remaining = remaining - 1;
+
+        if (remaining > 0) {
+            return;
+        }
+
+        // Heating moved 21.5 -> 20.5, cooling unchanged (22.5)
+        assert.deepStrictEqual(device.setValues, [21]);
+
+        mockHomebridge.resetMocks();
+
+        done();
+    };
+
+    heaterCoolerAccessory.setHeatingThresholdTemperature(20.5, callback);
+    heaterCoolerAccessory.setCoolingThresholdTemperature(22.5, callback);
 });

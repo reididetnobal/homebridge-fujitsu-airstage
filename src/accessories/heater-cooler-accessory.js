@@ -33,11 +33,25 @@ class HeaterCoolerAccessory extends Accessory {
 
         this.dynamicServiceCharacteristics.push(this.Characteristic.CoolingThresholdTemperature);
         this.service.getCharacteristic(this.Characteristic.CoolingThresholdTemperature)
+            // Half degrees, like the setpoint. In auto mode the thresholds are
+            // the setpoint (10 to 30) +/- 0.5, otherwise the setpoint itself
+            .setProps({
+                'minValue': 10,
+                'maxValue': 30.5,
+                'minStep': 0.5
+            })
             .on('get', this.getCoolingThresholdTemperature.bind(this))
             .on('set', this.setCoolingThresholdTemperature.bind(this));
 
         this.dynamicServiceCharacteristics.push(this.Characteristic.HeatingThresholdTemperature);
         this.service.getCharacteristic(this.Characteristic.HeatingThresholdTemperature)
+            // HomeKit's default maximum (25) is below the setpoints the unit
+            // accepts
+            .setProps({
+                'minValue': 9.5,
+                'maxValue': 30,
+                'minStep': 0.5
+            })
             .on('get', this.getHeatingThresholdTemperature.bind(this))
             .on('set', this.setHeatingThresholdTemperature.bind(this));
 
@@ -667,17 +681,9 @@ class HeaterCoolerAccessory extends Accessory {
                 }
 
                 if (this._isOperationModeAuto(current.operationMode)) {
-                    const cooling = (pending.cooling !== null ? pending.cooling : current.cooling);
-                    const heating = (pending.heating !== null ? pending.heating : current.heating);
-                    const midpoint = ((cooling + heating) / 2);
-
-                    // Moving one threshold by half a degree only moves the
-                    // midpoint by a quarter of a degree, so round it to a
-                    // half degree away from the current setpoint (otherwise
-                    // it would snap back to where it was)
-                    targetTemperature = this._roundToHalfDegree(
-                        midpoint,
-                        Math.sign(midpoint - current.targetTemperature)
+                    targetTemperature = this._targetTemperatureForAutoThresholds(
+                        pending,
+                        current
                     );
                 } else if (this._isOperationModeCooling(current.operationMode)) {
                     targetTemperature = pending.cooling;
@@ -762,15 +768,29 @@ class HeaterCoolerAccessory extends Accessory {
         );
     }
 
-    _roundToHalfDegree(temperature, direction = 0) {
+    // In auto mode the thresholds are the setpoint +/- 0.5. The setpoint
+    // follows the threshold that was moved, so that it stays where it was
+    // dragged; only when both moved (the whole range was dragged) is it
+    // their midpoint. Rounded to the nearest half degree: HomeKit can send
+    // any step while a threshold is dragged.
+    _targetTemperatureForAutoThresholds(pending, current) {
+        const coolingMoved = (pending.cooling !== null && pending.cooling !== current.cooling);
+        const heatingMoved = (pending.heating !== null && pending.heating !== current.heating);
+
+        if (coolingMoved && heatingMoved) {
+            return this._roundToHalfDegree((pending.cooling + pending.heating) / 2);
+        } else if (coolingMoved) {
+            return this._roundToHalfDegree(pending.cooling - 0.5);
+        } else if (heatingMoved) {
+            return this._roundToHalfDegree(pending.heating + 0.5);
+        }
+
+        return current.targetTemperature;
+    }
+
+    _roundToHalfDegree(temperature) {
         // Strip floating point noise (e.g. 21.1 + 22.9 = 43.99999...)
         const doubled = (Math.round(temperature * 2 * 1000) / 1000);
-
-        if (direction > 0) {
-            return (Math.ceil(doubled) / 2);
-        } else if (direction < 0) {
-            return (Math.floor(doubled) / 2);
-        }
 
         return (Math.round(doubled) / 2);
     }
