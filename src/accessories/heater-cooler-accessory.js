@@ -126,21 +126,15 @@ class HeaterCoolerAccessory extends Accessory {
             powerState = airstage.constants.TOGGLE_OFF;
         }
 
-        this.airstageClient.setPowerState(
-            this.deviceId,
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getPowerState.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
             powerState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
+            callback,
+            this._setPowerState.bind(this, methodName, powerState, callback)
         );
     }
 
@@ -267,40 +261,53 @@ class HeaterCoolerAccessory extends Accessory {
             operationMode = airstage.constants.OPERATION_MODE_HEAT;
         }
 
-        this.airstageClient.getPowerState(
-            this.deviceId,
-            (function(error, powerState) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
+        // When the unit already has this mode there's nothing to write, and
+        // the unit isn't powered on either: this accessory reports the mode
+        // while the unit is off, so a HomeKit scene that turns the unit off
+        // (Active = INACTIVE) also replays the mode, and must not turn it
+        // back on. Power is controlled by Active.
+        this._writeIfChanged(
+            methodName,
+            this.getTargetHeaterCoolerState.bind(this),
+            value,
+            callback,
+            (function() {
+                this.airstageClient.getPowerState(
+                    this.deviceId,
+                    (function(error, powerState) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
 
-                    return callback(error);
-                }
+                            return callback(error);
+                        }
 
-                if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
+                        if (powerState === airstage.constants.TOGGLE_OFF) {
+                            this.airstageClient.setPowerState(
+                                this.deviceId,
+                                airstage.constants.TOGGLE_ON,
+                                (function(error) {
+                                    if (error) {
+                                        this._logMethodCallResult(methodName, error);
 
-                                return callback(error);
-                            }
+                                        return callback(error);
+                                    }
 
+                                    this._setOperationMode(
+                                        methodName,
+                                        operationMode,
+                                        callback
+                                    );
+                                }).bind(this)
+                            );
+                        } else if (powerState === airstage.constants.TOGGLE_ON) {
                             this._setOperationMode(
                                 methodName,
                                 operationMode,
                                 callback
                             );
-                        }).bind(this)
-                    );
-                } else if (powerState === airstage.constants.TOGGLE_ON) {
-                    this._setOperationMode(
-                        methodName,
-                        operationMode,
-                        callback
-                    );
-                }
+                        }
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }
@@ -529,6 +536,8 @@ class HeaterCoolerAccessory extends Accessory {
 
             this._setFanSpeedHandle = setTimeout(
                 (function() {
+                    this._setFanSpeedHandle = null;
+
                     this._setFanSpeed(methodName, fanSpeed);
                 }).bind(this),
                 500
@@ -582,21 +591,32 @@ class HeaterCoolerAccessory extends Accessory {
             swingState = airstage.constants.TOGGLE_OFF;
         }
 
-        this.airstageClient.setAirflowVerticalSwingState(
-            this.deviceId,
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getAirflowVerticalSwingState.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
             swingState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
+            callback,
+            (function() {
+                this.airstageClient.setAirflowVerticalSwingState(
+                    this.deviceId,
+                    swingState,
+                    (function(error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
 
-                    return callback(error);
-                }
+                            return callback(error);
+                        }
 
-                this._logMethodCallResult(methodName, null, null);
+                        this._logMethodCallResult(methodName, null, null);
 
-                this._refreshRelatedAccessoryCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
 
-                callback(null);
+                        callback(null);
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }
@@ -703,8 +723,12 @@ class HeaterCoolerAccessory extends Accessory {
                 }
 
                 // Nothing to do when only the threshold that isn't used by
-                // the current operation mode was written
-                if (targetTemperature === null) {
+                // the current operation mode was written, or when the unit
+                // already has this setpoint
+                if (
+                    targetTemperature === null ||
+                    targetTemperature === current.targetTemperature
+                ) {
                     this._refreshDynamicServiceCharacteristics();
 
                     return finish(null);
@@ -729,31 +753,61 @@ class HeaterCoolerAccessory extends Accessory {
         );
     }
 
-    _setFanSpeed(methodName, fanSpeed, callback = null) {
-        this.airstageClient.setFanSpeed(
+    _setPowerState(methodName, powerState, callback) {
+        this.airstageClient.setPowerState(
             this.deviceId,
-            fanSpeed,
+            powerState,
             (function(error) {
                 if (error) {
                     this._logMethodCallResult(methodName, error);
 
-                    if (callback !== null) {
-                        callback(error);
-                    }
-
-                    return;
+                    return callback(error);
                 }
-
-                this._logMethodCallResult(methodName, null, null);
 
                 this._refreshDynamicServiceCharacteristics();
                 this._refreshRelatedAccessoryCharacteristics();
 
-                this._setFanSpeedHandle = null;
+                callback(null);
+            }).bind(this)
+        );
+    }
 
-                if (callback !== null) {
-                    callback(null);
-                }
+    // Without a callback (delayed write from setRotationSpeed), the result
+    // is only logged
+    _setFanSpeed(methodName, fanSpeed, callback = null) {
+        if (callback === null) {
+            callback = function() {};
+        }
+
+        // Checked when the write actually happens, so that a delayed write
+        // compares against the speed the unit has at that point
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getFanSpeed.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
+            fanSpeed,
+            callback,
+            (function() {
+                this.airstageClient.setFanSpeed(
+                    this.deviceId,
+                    fanSpeed,
+                    (function(error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
+
+                            return callback(error);
+                        }
+
+                        this._logMethodCallResult(methodName, null, null);
+
+                        this._refreshDynamicServiceCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
+
+                        callback(null);
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }

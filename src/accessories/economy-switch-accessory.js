@@ -119,10 +119,20 @@ class EconomySwitchAccessory extends Accessory {
                         }).bind(this)
                     );
                 } else {
-                    this._setEconomyState(
+                    this._writeIfChanged(
                         methodName,
+                        this.airstageClient.getEconomyState.bind(
+                            this.airstageClient,
+                            this.deviceId
+                        ),
                         economyState,
-                        callback
+                        callback,
+                        this._setEconomyState.bind(
+                            this,
+                            methodName,
+                            economyState,
+                            callback
+                        )
                     );
                 }
             }).bind(this)

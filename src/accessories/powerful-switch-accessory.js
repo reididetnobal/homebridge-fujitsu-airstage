@@ -119,10 +119,20 @@ class PowerfulSwitchAccessory extends Accessory {
                         }).bind(this)
                     );
                 } else {
-                    this._setPowerfulState(
+                    this._writeIfChanged(
                         methodName,
+                        this.airstageClient.getPowerfulState.bind(
+                            this.airstageClient,
+                            this.deviceId
+                        ),
                         powerfulState,
-                        callback
+                        callback,
+                        this._setPowerfulState.bind(
+                            this,
+                            methodName,
+                            powerfulState,
+                            callback
+                        )
                     );
                 }
             }).bind(this)

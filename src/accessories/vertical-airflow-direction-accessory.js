@@ -136,10 +136,20 @@ class VerticalAirflowDirectionAccessory extends Accessory {
                         }).bind(this)
                     );
                 } else {
-                    this._setAirflowVerticalSwingState(
+                    this._writeIfChanged(
                         methodName,
+                        this.airstageClient.getAirflowVerticalSwingState.bind(
+                            this.airstageClient,
+                            this.deviceId
+                        ),
                         swingState,
-                        callback
+                        callback,
+                        this._setAirflowVerticalSwingState.bind(
+                            this,
+                            methodName,
+                            swingState,
+                            callback
+                        )
                     );
                 }
             }).bind(this)
@@ -301,6 +311,8 @@ class VerticalAirflowDirectionAccessory extends Accessory {
 
             this._setAirflowVerticalDirectionHandle = setTimeout(
                 (function() {
+                    this._setAirflowVerticalDirectionHandle = null;
+
                     this._setAirflowVerticalDirection(
                         methodName,
                         airflowVerticalDirection
@@ -340,31 +352,42 @@ class VerticalAirflowDirectionAccessory extends Accessory {
         );
     }
 
+    // Without a callback (delayed write from setRotationSpeed), the result
+    // is only logged
     _setAirflowVerticalDirection(methodName, airflowVerticalDirection, callback = null) {
-        this.airstageClient.setAirflowVerticalDirection(
-            this.deviceId,
+        if (callback === null) {
+            callback = function() {};
+        }
+
+        // Checked when the write actually happens, so that a delayed write
+        // compares against the position the unit has at that point
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getAirflowVerticalDirection.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
             airflowVerticalDirection,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
+            callback,
+            (function() {
+                this.airstageClient.setAirflowVerticalDirection(
+                    this.deviceId,
+                    airflowVerticalDirection,
+                    (function(error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
 
-                    if (callback !== null) {
-                        callback(error);
-                    }
+                            return callback(error);
+                        }
 
-                    return;
-                }
+                        this._logMethodCallResult(methodName, null, null);
 
-                this._logMethodCallResult(methodName, null, null);
+                        this._refreshDynamicServiceCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
 
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                this._setAirflowVerticalDirectionHandle = null;
-
-                if (callback !== null) {
-                    callback(null);
-                }
+                        callback(null);
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }

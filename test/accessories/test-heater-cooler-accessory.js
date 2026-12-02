@@ -1301,12 +1301,17 @@ for (const methodName of ['setCoolingThresholdTemperature', 'setHeatingThreshold
     ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 21.5, 23, 22.5],
     // In-between values (HomeKit may send any step while dragging) go to the
     // nearest half degree
-    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 19.8, 20.5],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 19.8, null],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 19.7, 20],
     ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 20.5, 21.3, 21],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 22, 22.5],
     ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21, 21.5],
-    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21.5, 22]
+    // Unchanged thresholds (e.g. replayed by a HomeKit scene): the unit
+    // already has this target temperature, so nothing is written
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 21.5, null],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_AUTO, 22, 22.5, null],
+    ['setCoolingThresholdTemperature', airstage.constants.OPERATION_MODE_COOL, 22, 22, null],
+    ['setHeatingThresholdTemperature', airstage.constants.OPERATION_MODE_HEAT, 22, 22, null]
 ].forEach(function([methodName, operationMode, targetTemperature, value, expected]) {
     test('HeaterCoolerAccessory#' + methodName + ' when operation mode is ' + operationMode + ', target temperature is ' + targetTemperature + ' and value is ' + value, (context, done) => {
         const device = mockThresholdDevice(context, operationMode, targetTemperature);

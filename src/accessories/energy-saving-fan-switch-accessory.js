@@ -119,10 +119,20 @@ class EnergySavingFanSwitchAccessory extends Accessory {
                         }).bind(this)
                     );
                 } else {
-                    this._setEnergySavingFanState(
+                    this._writeIfChanged(
                         methodName,
+                        this.airstageClient.getEnergySavingFanState.bind(
+                            this.airstageClient,
+                            this.deviceId
+                        ),
                         energySavingFanState,
-                        callback
+                        callback,
+                        this._setEnergySavingFanState.bind(
+                            this,
+                            methodName,
+                            energySavingFanState,
+                            callback
+                        )
                     );
                 }
             }).bind(this)

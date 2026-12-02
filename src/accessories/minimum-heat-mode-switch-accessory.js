@@ -122,10 +122,20 @@ class MinimumHeatModeSwitchAccessory extends Accessory {
                         }).bind(this)
                     );
                 } else {
-                    this._setMinimumHeatState(
+                    this._writeIfChanged(
                         methodName,
+                        this.airstageClient.getMinimumHeatState.bind(
+                            this.airstageClient,
+                            this.deviceId
+                        ),
                         minimumHeatState,
-                        callback
+                        callback,
+                        this._setMinimumHeatState.bind(
+                            this,
+                            methodName,
+                            minimumHeatState,
+                            callback
+                        )
                     );
                 }
             }).bind(this)

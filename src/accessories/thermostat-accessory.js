@@ -241,10 +241,20 @@ class ThermostatAccessory extends Accessory {
                             }).bind(this)
                         );
                     } else if (powerState === airstage.constants.TOGGLE_ON) {
-                        this._setOperationMode(
+                        // Compared with what this accessory reports rather
+                        // than the unit's mode: Dry is reported as COOL, so a
+                        // replayed COOL must not switch the unit out of Dry
+                        this._writeIfChanged(
                             methodName,
-                            operationMode,
-                            callback
+                            this.getTargetHeatingCoolingState.bind(this),
+                            value,
+                            callback,
+                            this._setOperationMode.bind(
+                                this,
+                                methodName,
+                                operationMode,
+                                callback
+                            )
                         );
                     }
                 }
@@ -301,23 +311,35 @@ class ThermostatAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        this.airstageClient.setTargetTemperature(
-            this.deviceId,
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getTargetTemperature.bind(
+                this.airstageClient,
+                this.deviceId,
+                airstage.constants.TEMPERATURE_SCALE_CELSIUS
+            ),
             value,
-            airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-            (function (error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
+            callback,
+            (function() {
+                this.airstageClient.setTargetTemperature(
+                    this.deviceId,
+                    value,
+                    airstage.constants.TEMPERATURE_SCALE_CELSIUS,
+                    (function (error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
 
-                    return callback(error);
-                }
+                            return callback(error);
+                        }
 
-                this._logMethodCallResult(methodName, null, null);
+                        this._logMethodCallResult(methodName, null, null);
 
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
+                        this._refreshDynamicServiceCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
 
-                callback(null);
+                        callback(null);
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }

@@ -164,6 +164,17 @@ class DryModeSwitchAccessory extends Accessory {
                     return callback(error);
                 }
 
+                // The switch is on when the unit is in Dry mode: nothing to
+                // write when it's already in the requested state (turning the
+                // switch off while the unit is in another mode would
+                // otherwise switch the unit to the last known mode or Auto)
+                if (
+                    (currentOperationMode === airstage.constants.OPERATION_MODE_DRY) ===
+                    (operationMode === airstage.constants.OPERATION_MODE_DRY)
+                ) {
+                    return this._completeWithoutChange(methodName, callback);
+                }
+
                 this.lastKnownOperationMode = currentOperationMode;
 
                 this.airstageClient.setOperationMode(

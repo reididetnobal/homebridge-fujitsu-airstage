@@ -39,6 +39,20 @@ class Accessory {
         callback(null);
     }
 
+    // Calls `write` unless `read` reports that the unit already has `value`.
+    // HomeKit scenes write back every value they captured, so a scene that
+    // matches the current state shouldn't change anything. If `read` fails,
+    // the value is written anyway (as before this check existed).
+    _writeIfChanged(methodName, read, value, callback, write) {
+        read((function(error, currentValue) {
+            if (!error && currentValue === value) {
+                return this._completeWithoutChange(methodName, callback);
+            }
+
+            write();
+        }).bind(this));
+    }
+
     _logMethodCall(methodName, value) {
         let logMessage = '[' + this.constructor.name + '] called ' + methodName;
 

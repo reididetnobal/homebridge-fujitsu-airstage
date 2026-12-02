@@ -92,23 +92,15 @@ class FanAccessory extends Accessory {
             powerState = airstage.constants.TOGGLE_OFF;
         }
 
-        this.airstageClient.setPowerState(
-            this.deviceId,
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getPowerState.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
             powerState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
+            callback,
+            this._setPowerState.bind(this, methodName, powerState, callback)
         );
     }
 
@@ -180,23 +172,10 @@ class FanAccessory extends Accessory {
             // scene) would otherwise be applied after this, overriding Auto
             this._cancelPendingFanSpeed();
 
-            this.airstageClient.setFanSpeed(
-                this.deviceId,
+            this._setFanSpeed(
+                methodName,
                 airstage.constants.FAN_SPEED_AUTO,
-                (function(error) {
-                    if (error) {
-                        this._logMethodCallResult(methodName, error);
-
-                        return callback(error);
-                    }
-
-                    this._logMethodCallResult(methodName, null, null);
-
-                    this._refreshDynamicServiceCharacteristics();
-                    this._refreshRelatedAccessoryCharacteristics();
-
-                    callback(null);
-                }).bind(this)
+                callback
             );
         } else {
             this._logMethodCallResult(methodName, null, null);
@@ -292,6 +271,8 @@ class FanAccessory extends Accessory {
 
             this._setFanSpeedHandle = setTimeout(
                 (function() {
+                    this._setFanSpeedHandle = null;
+
                     this._setFanSpeed(methodName, fanSpeed);
                 }).bind(this),
                 500
@@ -345,9 +326,41 @@ class FanAccessory extends Accessory {
             swingState = airstage.constants.TOGGLE_OFF;
         }
 
-        this.airstageClient.setAirflowVerticalSwingState(
-            this.deviceId,
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getAirflowVerticalSwingState.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
             swingState,
+            callback,
+            (function() {
+                this.airstageClient.setAirflowVerticalSwingState(
+                    this.deviceId,
+                    swingState,
+                    (function(error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
+
+                            return callback(error);
+                        }
+
+                        this._logMethodCallResult(methodName, null, null);
+
+                        this._refreshDynamicServiceCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
+
+                        callback(null);
+                    }).bind(this)
+                );
+            }).bind(this)
+        );
+    }
+
+    _setPowerState(methodName, powerState, callback) {
+        this.airstageClient.setPowerState(
+            this.deviceId,
+            powerState,
             (function(error) {
                 if (error) {
                     this._logMethodCallResult(methodName, error);
@@ -372,31 +385,42 @@ class FanAccessory extends Accessory {
         }
     }
 
+    // Without a callback (delayed write from setRotationSpeed), the result
+    // is only logged
     _setFanSpeed(methodName, fanSpeed, callback = null) {
-        this.airstageClient.setFanSpeed(
-            this.deviceId,
+        if (callback === null) {
+            callback = function() {};
+        }
+
+        // Checked when the write actually happens, so that a delayed write
+        // compares against the speed the unit has at that point
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getFanSpeed.bind(
+                this.airstageClient,
+                this.deviceId
+            ),
             fanSpeed,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
+            callback,
+            (function() {
+                this.airstageClient.setFanSpeed(
+                    this.deviceId,
+                    fanSpeed,
+                    (function(error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
 
-                    if (callback !== null) {
-                        callback(error);
-                    }
+                            return callback(error);
+                        }
 
-                    return;
-                }
+                        this._logMethodCallResult(methodName, null, null);
 
-                this._logMethodCallResult(methodName, null, null);
+                        this._refreshDynamicServiceCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
 
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                this._setFanSpeedHandle = null;
-
-                if (callback !== null) {
-                    callback(null);
-                }
+                        callback(null);
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }

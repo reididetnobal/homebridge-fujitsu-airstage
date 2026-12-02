@@ -164,6 +164,17 @@ class FanModeSwitchAccessory extends Accessory {
                     return callback(error);
                 }
 
+                // The switch is on when the fan speed is Auto: nothing to
+                // write when it's already in the requested state (turning the
+                // switch off while the fan has a manual speed would otherwise
+                // change it to the last known speed or Low)
+                if (
+                    (currentFanSpeed === airstage.constants.FAN_SPEED_AUTO) ===
+                    (fanSpeed === airstage.constants.FAN_SPEED_AUTO)
+                ) {
+                    return this._completeWithoutChange(methodName, callback);
+                }
+
                 this.lastKnownFanSpeed = currentFanSpeed;
 
                 this.airstageClient.setFanSpeed(

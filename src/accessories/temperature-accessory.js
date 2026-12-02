@@ -302,23 +302,35 @@ class TemperatureAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        this.airstageClient.setTargetTemperature(
-            this.deviceId,
+        this._writeIfChanged(
+            methodName,
+            this.airstageClient.getTargetTemperature.bind(
+                this.airstageClient,
+                this.deviceId,
+                airstage.constants.TEMPERATURE_SCALE_CELSIUS
+            ),
             value,
-            airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-            (function (error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
+            callback,
+            (function() {
+                this.airstageClient.setTargetTemperature(
+                    this.deviceId,
+                    value,
+                    airstage.constants.TEMPERATURE_SCALE_CELSIUS,
+                    (function (error) {
+                        if (error) {
+                            this._logMethodCallResult(methodName, error);
 
-                    return callback(error);
-                }
+                            return callback(error);
+                        }
 
-                this._logMethodCallResult(methodName, null, null);
+                        this._logMethodCallResult(methodName, null, null);
 
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
+                        this._refreshDynamicServiceCharacteristics();
+                        this._refreshRelatedAccessoryCharacteristics();
 
-                callback(null);
+                        callback(null);
+                    }).bind(this)
+                );
             }).bind(this)
         );
     }
