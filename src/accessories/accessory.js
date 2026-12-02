@@ -39,6 +39,33 @@ class Accessory {
         callback(null);
     }
 
+    // Writes changes (e.g. { 'power': TOGGLE_ON, 'economy': TOGGLE_ON }) to
+    // the unit through the platform's DeviceWriteCoordinator, which batches
+    // them with the other writes made to the same unit at the same time and
+    // skips values the unit already has. Calls back once the batch has been
+    // written to the unit.
+    _write(methodName, changes, callback) {
+        this.platform.writeCoordinator.write(
+            this.airstageClient,
+            this.deviceId,
+            changes,
+            (function(error) {
+                if (error) {
+                    this._logMethodCallResult(methodName, error);
+
+                    return callback(error);
+                }
+
+                this._logMethodCallResult(methodName, null, null);
+
+                this._refreshDynamicServiceCharacteristics();
+                this._refreshRelatedAccessoryCharacteristics();
+
+                callback(null);
+            }).bind(this)
+        );
+    }
+
     // Calls `write` unless `read` reports that the unit already has `value`.
     // HomeKit scenes write back every value they captured, so a scene that
     // matches the current state shouldn't change anything. If `read` fails,

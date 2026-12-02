@@ -31,8 +31,6 @@ class VerticalAirflowDirectionAccessory extends Accessory {
         this.service.getCharacteristic(this.Characteristic.RotationSpeed)
             .on('get', this.getRotationSpeed.bind(this))
             .on('set', this.setRotationSpeed.bind(this));
-
-        this._setAirflowVerticalDirectionHandle = null;
     }
 
     getActive(callback) {
@@ -117,41 +115,17 @@ class VerticalAirflowDirectionAccessory extends Accessory {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
+                const changes = {
+                    'swing': swingState
+                };
+
+                // Setting this while the unit is off powers the unit on (in
+                // the same write)
                 if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
-
-                                return callback(error);
-                            }
-
-                            this._setAirflowVerticalSwingState(
-                                methodName,
-                                swingState,
-                                callback
-                            );
-                        }).bind(this)
-                    );
-                } else {
-                    this._writeIfChanged(
-                        methodName,
-                        this.airstageClient.getAirflowVerticalSwingState.bind(
-                            this.airstageClient,
-                            this.deviceId
-                        ),
-                        swingState,
-                        callback,
-                        this._setAirflowVerticalSwingState.bind(
-                            this,
-                            methodName,
-                            swingState,
-                            callback
-                        )
-                    );
+                    changes.power = airstage.constants.TOGGLE_ON;
                 }
+
+                this._write(methodName, changes, callback);
             }).bind(this)
         );
     }
@@ -279,7 +253,7 @@ class VerticalAirflowDirectionAccessory extends Accessory {
         );
     }
 
-    setRotationSpeed(value, callback, withSetTimeout = true) {
+    setRotationSpeed(value, callback) {
         const methodName = this.setRotationSpeed.name;
 
         this._logMethodCall(methodName, value);
@@ -303,92 +277,13 @@ class VerticalAirflowDirectionAccessory extends Accessory {
             airflowVerticalDirection = 4;
         }
 
-        if (withSetTimeout) {
-            if (this._setAirflowVerticalDirectionHandle !== null) {
-                clearTimeout(this._setAirflowVerticalDirectionHandle);
-                this._setAirflowVerticalDirectionHandle = null;
-            }
-
-            this._setAirflowVerticalDirectionHandle = setTimeout(
-                (function() {
-                    this._setAirflowVerticalDirectionHandle = null;
-
-                    this._setAirflowVerticalDirection(
-                        methodName,
-                        airflowVerticalDirection
-                    );
-                }).bind(this),
-                500
-            );
-
-            callback(null);
-        } else {
-            this._setAirflowVerticalDirection(
-                methodName,
-                airflowVerticalDirection,
-                callback
-            );
-        }
-    }
-
-    _setAirflowVerticalSwingState(methodName, swingState, callback) {
-        this.airstageClient.setAirflowVerticalSwingState(
-            this.deviceId,
-            swingState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
-
-    // Without a callback (delayed write from setRotationSpeed), the result
-    // is only logged
-    _setAirflowVerticalDirection(methodName, airflowVerticalDirection, callback = null) {
-        if (callback === null) {
-            callback = function() {};
-        }
-
-        // Checked when the write actually happens, so that a delayed write
-        // compares against the position the unit has at that point
-        this._writeIfChanged(
+        // Writes made while the slider is being dragged are batched by the
+        // write coordinator, so only the last position is written. A fixed
+        // position written together with "swing on" is dropped.
+        this._write(
             methodName,
-            this.airstageClient.getAirflowVerticalDirection.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            airflowVerticalDirection,
-            callback,
-            (function() {
-                this.airstageClient.setAirflowVerticalDirection(
-                    this.deviceId,
-                    airflowVerticalDirection,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
+            { 'verticalDirection': airflowVerticalDirection },
+            callback
         );
     }
 

@@ -2,6 +2,7 @@
 
 const Accessory = require('./accessory');
 const airstage = require('./../airstage');
+const temperature = require('./../mappings/temperature');
 
 class HeaterCoolerAccessory extends Accessory {
 
@@ -78,10 +79,6 @@ class HeaterCoolerAccessory extends Accessory {
         this.service.getCharacteristic(this.Characteristic.SwingMode)
             .on('get', this.getSwingMode.bind(this))
             .on('set', this.setSwingMode.bind(this));
-
-        this._pendingThresholdTemperatures = null;
-
-        this._setFanSpeedHandle = null;
     }
 
     getActive(callback) {
@@ -126,16 +123,7 @@ class HeaterCoolerAccessory extends Accessory {
             powerState = airstage.constants.TOGGLE_OFF;
         }
 
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getPowerState.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            powerState,
-            callback,
-            this._setPowerState.bind(this, methodName, powerState, callback)
-        );
+        this._write(methodName, { 'power': powerState }, callback);
     }
 
     getCurrentHeaterCoolerState(callback) {
@@ -266,49 +254,23 @@ class HeaterCoolerAccessory extends Accessory {
         // while the unit is off, so a HomeKit scene that turns the unit off
         // (Active = INACTIVE) also replays the mode, and must not turn it
         // back on. Power is controlled by Active.
+        //
+        // Changing the mode powers the unit on (in the same write), unless
+        // the same batch turns the unit off (see DeviceWriteCoordinator).
         this._writeIfChanged(
             methodName,
             this.getTargetHeaterCoolerState.bind(this),
             value,
             callback,
-            (function() {
-                this.airstageClient.getPowerState(
-                    this.deviceId,
-                    (function(error, powerState) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        if (powerState === airstage.constants.TOGGLE_OFF) {
-                            this.airstageClient.setPowerState(
-                                this.deviceId,
-                                airstage.constants.TOGGLE_ON,
-                                (function(error) {
-                                    if (error) {
-                                        this._logMethodCallResult(methodName, error);
-
-                                        return callback(error);
-                                    }
-
-                                    this._setOperationMode(
-                                        methodName,
-                                        operationMode,
-                                        callback
-                                    );
-                                }).bind(this)
-                            );
-                        } else if (powerState === airstage.constants.TOGGLE_ON) {
-                            this._setOperationMode(
-                                methodName,
-                                operationMode,
-                                callback
-                            );
-                        }
-                    }).bind(this)
-                );
-            }).bind(this)
+            this._write.bind(
+                this,
+                methodName,
+                {
+                    'operationMode': operationMode,
+                    'power': airstage.constants.TOGGLE_ON
+                },
+                callback
+            )
         );
     }
 
@@ -359,7 +321,10 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        this._queueThresholdTemperature('cooling', value, methodName, callback);
+        // Turned into a target temperature by the write coordinator, together
+        // with the other threshold and the operation mode when they're
+        // written at the same time
+        this._write(methodName, { 'coolingThreshold': value }, callback);
     }
 
     getHeatingThresholdTemperature(callback) {
@@ -387,7 +352,10 @@ class HeaterCoolerAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        this._queueThresholdTemperature('heating', value, methodName, callback);
+        // Turned into a target temperature by the write coordinator, together
+        // with the other threshold and the operation mode when they're
+        // written at the same time
+        this._write(methodName, { 'heatingThreshold': value }, callback);
     }
 
     getTemperatureDisplayUnits(callback) {
@@ -507,7 +475,7 @@ class HeaterCoolerAccessory extends Accessory {
         );
     }
 
-    setRotationSpeed(value, callback, withSetTimeout = true) {
+    setRotationSpeed(value, callback) {
         const methodName = this.setRotationSpeed.name;
 
         this._logMethodCall(methodName, value);
@@ -528,25 +496,9 @@ class HeaterCoolerAccessory extends Accessory {
             fanSpeed = airstage.constants.FAN_SPEED_HIGH;
         }
 
-        if (withSetTimeout) {
-            if (this._setFanSpeedHandle !== null) {
-                clearTimeout(this._setFanSpeedHandle);
-                this._setFanSpeedHandle = null;
-            }
-
-            this._setFanSpeedHandle = setTimeout(
-                (function() {
-                    this._setFanSpeedHandle = null;
-
-                    this._setFanSpeed(methodName, fanSpeed);
-                }).bind(this),
-                500
-            );
-
-            callback(null);
-        } else {
-            this._setFanSpeed(methodName, fanSpeed, callback);
-        }
+        // Writes made while the slider is being dragged are batched by the
+        // write coordinator, so only the last speed is written
+        this._write(methodName, { 'fanSpeed': fanSpeed }, callback);
     }
 
     getSwingMode(callback) {
@@ -591,34 +543,7 @@ class HeaterCoolerAccessory extends Accessory {
             swingState = airstage.constants.TOGGLE_OFF;
         }
 
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getAirflowVerticalSwingState.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            swingState,
-            callback,
-            (function() {
-                this.airstageClient.setAirflowVerticalSwingState(
-                    this.deviceId,
-                    swingState,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
+        this._write(methodName, { 'swing': swingState }, callback);
     }
 
     // The unit only has a single setpoint, so the threshold temperatures
@@ -644,7 +569,7 @@ class HeaterCoolerAccessory extends Accessory {
                         callback(null, {
                             'operationMode': operationMode,
                             'targetTemperature': targetTemperature,
-                            ...this._thresholdTemperaturesForTargetTemperature(
+                            ...temperature.thresholdTemperaturesForTargetTemperature(
                                 operationMode,
                                 targetTemperature
                             )
@@ -655,224 +580,16 @@ class HeaterCoolerAccessory extends Accessory {
         );
     }
 
-    _thresholdTemperaturesForTargetTemperature(operationMode, targetTemperature) {
-        if (this._isOperationModeAuto(operationMode)) {
-            return {
-                'cooling': (targetTemperature + 0.5),
-                'heating': (targetTemperature - 0.5)
-            };
-        }
-
-        return {
-            'cooling': targetTemperature,
-            'heating': targetTemperature
-        };
-    }
-
-    // HomeKit may write both thresholds in a single request (e.g. when
-    // dragging a range), so writes made in the same tick are combined into a
-    // single setpoint change
-    _queueThresholdTemperature(name, value, methodName, callback) {
-        if (this._pendingThresholdTemperatures === null) {
-            this._pendingThresholdTemperatures = {
-                'cooling': null,
-                'heating': null,
-                'callers': []
-            };
-
-            setImmediate(this._flushThresholdTemperatures.bind(this));
-        }
-
-        this._pendingThresholdTemperatures[name] = value;
-        this._pendingThresholdTemperatures.callers.push({
-            'methodName': methodName,
-            'callback': callback
-        });
-    }
-
-    _flushThresholdTemperatures() {
-        const pending = this._pendingThresholdTemperatures;
-
-        this._pendingThresholdTemperatures = null;
-
-        const finish = (function(error) {
-            pending.callers.forEach(function(caller) {
-                this._logMethodCallResult(caller.methodName, error, null);
-
-                caller.callback(error);
-            }, this);
-        }).bind(this);
-
-        this._getThresholdTemperatures(
-            (function(error, current) {
-                let targetTemperature = null;
-
-                if (error) {
-                    return finish(error);
-                }
-
-                if (this._isOperationModeAuto(current.operationMode)) {
-                    targetTemperature = this._targetTemperatureForAutoThresholds(
-                        pending,
-                        current
-                    );
-                } else if (this._isOperationModeCooling(current.operationMode)) {
-                    targetTemperature = pending.cooling;
-                } else if (this._isOperationModeHeating(current.operationMode)) {
-                    targetTemperature = pending.heating;
-                }
-
-                // Nothing to do when only the threshold that isn't used by
-                // the current operation mode was written, or when the unit
-                // already has this setpoint
-                if (
-                    targetTemperature === null ||
-                    targetTemperature === current.targetTemperature
-                ) {
-                    this._refreshDynamicServiceCharacteristics();
-
-                    return finish(null);
-                }
-
-                this.airstageClient.setTargetTemperature(
-                    this.deviceId,
-                    targetTemperature,
-                    airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-                    (function(error) {
-                        if (error) {
-                            return finish(error);
-                        }
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        finish(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
-    }
-
-    _setPowerState(methodName, powerState, callback) {
-        this.airstageClient.setPowerState(
-            this.deviceId,
-            powerState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
-
-    // Without a callback (delayed write from setRotationSpeed), the result
-    // is only logged
-    _setFanSpeed(methodName, fanSpeed, callback = null) {
-        if (callback === null) {
-            callback = function() {};
-        }
-
-        // Checked when the write actually happens, so that a delayed write
-        // compares against the speed the unit has at that point
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getFanSpeed.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            fanSpeed,
-            callback,
-            (function() {
-                this.airstageClient.setFanSpeed(
-                    this.deviceId,
-                    fanSpeed,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
-    }
-
-    _setOperationMode(methodName, operationMode, callback) {
-        this.airstageClient.setOperationMode(
-            this.deviceId,
-            operationMode,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
-
-    // In auto mode the thresholds are the setpoint +/- 0.5. The setpoint
-    // follows the threshold that was moved, so that it stays where it was
-    // dragged; only when both moved (the whole range was dragged) is it
-    // their midpoint. Rounded to the nearest half degree: HomeKit can send
-    // any step while a threshold is dragged.
-    _targetTemperatureForAutoThresholds(pending, current) {
-        const coolingMoved = (pending.cooling !== null && pending.cooling !== current.cooling);
-        const heatingMoved = (pending.heating !== null && pending.heating !== current.heating);
-
-        if (coolingMoved && heatingMoved) {
-            return this._roundToHalfDegree((pending.cooling + pending.heating) / 2);
-        } else if (coolingMoved) {
-            return this._roundToHalfDegree(pending.cooling - 0.5);
-        } else if (heatingMoved) {
-            return this._roundToHalfDegree(pending.heating + 0.5);
-        }
-
-        return current.targetTemperature;
-    }
-
-    _roundToHalfDegree(temperature) {
-        // Strip floating point noise (e.g. 21.1 + 22.9 = 43.99999...)
-        const doubled = (Math.round(temperature * 2 * 1000) / 1000);
-
-        return (Math.round(doubled) / 2);
-    }
-
     _isOperationModeAuto(operationMode) {
-        return operationMode === airstage.constants.OPERATION_MODE_AUTO;
+        return temperature.isOperationModeAuto(operationMode);
     }
 
     _isOperationModeCooling(operationMode) {
-        return (
-            operationMode === airstage.constants.OPERATION_MODE_COOL ||
-            operationMode === airstage.constants.OPERATION_MODE_DRY
-        );
+        return temperature.isOperationModeCooling(operationMode);
     }
 
     _isOperationModeHeating(operationMode) {
-        return operationMode === airstage.constants.OPERATION_MODE_HEAT;
+        return temperature.isOperationModeHeating(operationMode);
     }
 
     _refreshRelatedAccessoryCharacteristics() {

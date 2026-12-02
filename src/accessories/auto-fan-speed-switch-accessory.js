@@ -102,31 +102,12 @@ class FanModeSwitchAccessory extends Accessory {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
-                if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
-
-                                return callback(error);
-                            }
-
-                            this._setFanSpeed(
-                                methodName,
-                                fanSpeed,
-                                callback
-                            );
-                        }).bind(this)
-                    );
-                } else {
-                    this._setFanSpeed(
-                        methodName,
-                        fanSpeed,
-                        callback
-                    );
-                }
+                this._setFanSpeed(
+                    methodName,
+                    fanSpeed,
+                    powerState,
+                    callback
+                );
             }).bind(this)
         );
     }
@@ -154,7 +135,7 @@ class FanModeSwitchAccessory extends Accessory {
         );
     }
 
-    _setFanSpeed(methodName, fanSpeed, callback) {
+    _setFanSpeed(methodName, fanSpeed, powerState, callback) {
         this.airstageClient.getFanSpeed(
             this.deviceId,
             (function(error, currentFanSpeed) {
@@ -164,36 +145,35 @@ class FanModeSwitchAccessory extends Accessory {
                     return callback(error);
                 }
 
-                // The switch is on when the fan speed is Auto: nothing to
-                // write when it's already in the requested state (turning the
-                // switch off while the fan has a manual speed would otherwise
-                // change it to the last known speed or Low)
+                const isAuto = (fanSpeed === airstage.constants.FAN_SPEED_AUTO);
+
+                // The switch is on when the unit is on and the fan speed is
+                // Auto: nothing to write when it's already in the requested
+                // state (turning the switch off while the fan has a manual
+                // speed would otherwise change it to the last known speed or
+                // Low)
                 if (
-                    (currentFanSpeed === airstage.constants.FAN_SPEED_AUTO) ===
-                    (fanSpeed === airstage.constants.FAN_SPEED_AUTO)
+                    powerState === airstage.constants.TOGGLE_ON &&
+                    (currentFanSpeed === airstage.constants.FAN_SPEED_AUTO) === isAuto
                 ) {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
-                this.lastKnownFanSpeed = currentFanSpeed;
+                if (currentFanSpeed !== airstage.constants.FAN_SPEED_AUTO) {
+                    this.lastKnownFanSpeed = currentFanSpeed;
+                }
 
-                this.airstageClient.setFanSpeed(
-                    this.deviceId,
-                    fanSpeed,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
+                // "fanAuto" beats a manual fan speed written at the same time
+                // (e.g. by the Fan accessory in the same HomeKit scene)
+                const changes = (isAuto ? { 'fanAuto': true } : { 'fanSpeed': fanSpeed });
 
-                            return callback(error);
-                        }
+                // Turning this on while the unit is off powers the unit on
+                // (in the same write)
+                if (powerState === airstage.constants.TOGGLE_OFF) {
+                    changes.power = airstage.constants.TOGGLE_ON;
+                }
 
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
+                this._write(methodName, changes, callback);
             }).bind(this)
         );
     }

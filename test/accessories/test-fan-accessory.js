@@ -1015,8 +1015,15 @@ test('FanAccessory#constructor limits RotationSpeed to one step per fan speed', 
     });
 });
 
-test('FanAccessory#setTargetFanState(AUTO) cancels a pending setRotationSpeed', (context, done) => {
+test('FanAccessory#setTargetFanState(AUTO) beats a manual speed written at the same time (both orders)', async (context) => {
     const fanSpeeds = [];
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'getFanSpeed',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.FAN_SPEED_LOW);
+        }
+    );
     context.mock.method(
         platformAccessory.context.airstageClient,
         'setFanSpeed',
@@ -1030,29 +1037,24 @@ test('FanAccessory#setTargetFanState(AUTO) cancels a pending setRotationSpeed', 
         mockHomebridge.platform,
         platformAccessory
     );
-
-    // Same order as a HomeKit scene may use: the (delayed) manual speed is
-    // written first, then Auto
-    fanAccessory.setRotationSpeed(50, function(error) {
-        assert.strictEqual(error, null);
-
+    const setRotationSpeed = () => new Promise((resolve, reject) => {
+        fanAccessory.setRotationSpeed(25, (error) => (error ? reject(error) : resolve()));
+    });
+    const setTargetFanStateAuto = () => new Promise((resolve, reject) => {
         fanAccessory.setTargetFanState(
             mockHomebridge.platform.Characteristic.TargetFanState.AUTO,
-            function(error) {
-                assert.strictEqual(error, null);
-
-                // Wait past the 500 ms delay of setRotationSpeed
-                setTimeout(function() {
-                    assert.deepStrictEqual(
-                        fanSpeeds,
-                        [airstage.constants.FAN_SPEED_AUTO]
-                    );
-
-                    mockHomebridge.resetMocks();
-
-                    done();
-                }, 600);
-            }
+            (error) => (error ? reject(error) : resolve())
         );
     });
+
+    // Same as a HomeKit scene: both written at the same time, in any order
+    await Promise.all([setRotationSpeed(), setTargetFanStateAuto()]);
+    await Promise.all([setTargetFanStateAuto(), setRotationSpeed()]);
+
+    assert.deepStrictEqual(
+        fanSpeeds,
+        [airstage.constants.FAN_SPEED_AUTO, airstage.constants.FAN_SPEED_AUTO]
+    );
+
+    mockHomebridge.resetMocks();
 });

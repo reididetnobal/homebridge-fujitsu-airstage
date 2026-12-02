@@ -1060,29 +1060,19 @@ test('VerticalAirflowDirectionAccessory#setActive(INACTIVE) when getPowerState r
     );
 });
 
-[true, false].forEach((withSetTimeout) => {
-    test('VerticalAirflowDirectionAccessory#setRotationSpeed(0) does not write anything (withSetTimeout: ' + withSetTimeout + ')', (context, done) => {
-        const writes = recordVerticalAirflowWrites(context);
-        const verticalAirflowDirectionAccessory = new VerticalAirflowDirectionAccessory(
-            mockHomebridge.platform,
-            platformAccessory
-        );
+test('VerticalAirflowDirectionAccessory#setRotationSpeed(0) does not write anything', (context, done) => {
+    const writes = recordVerticalAirflowWrites(context);
+    const verticalAirflowDirectionAccessory = new VerticalAirflowDirectionAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
 
-        verticalAirflowDirectionAccessory.setRotationSpeed(
-            0,
-            function(error) {
-                assert.strictEqual(error, null);
-                assert.strictEqual(
-                    verticalAirflowDirectionAccessory._setAirflowVerticalDirectionHandle,
-                    null
-                );
-                assert.deepStrictEqual(writes, []);
+    verticalAirflowDirectionAccessory.setRotationSpeed(0, function(error) {
+        assert.strictEqual(error, null);
+        assert.deepStrictEqual(writes, []);
 
-                mockHomebridge.resetMocks();
+        mockHomebridge.resetMocks();
 
-                done();
-            },
-            withSetTimeout
-        );
+        done();
     });
 });

@@ -100,41 +100,17 @@ class EconomySwitchAccessory extends Accessory {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
+                const changes = {
+                    'economy': economyState
+                };
+
+                // Turning this on while the unit is off powers the unit on
+                // (in the same write)
                 if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
-
-                                return callback(error);
-                            }
-
-                            this._setEconomyState(
-                                methodName,
-                                economyState,
-                                callback
-                            );
-                        }).bind(this)
-                    );
-                } else {
-                    this._writeIfChanged(
-                        methodName,
-                        this.airstageClient.getEconomyState.bind(
-                            this.airstageClient,
-                            this.deviceId
-                        ),
-                        economyState,
-                        callback,
-                        this._setEconomyState.bind(
-                            this,
-                            methodName,
-                            economyState,
-                            callback
-                        )
-                    );
+                    changes.power = airstage.constants.TOGGLE_ON;
                 }
+
+                this._write(methodName, changes, callback);
             }).bind(this)
         );
     }
@@ -162,25 +138,6 @@ class EconomySwitchAccessory extends Accessory {
         );
     }
 
-    _setEconomyState(methodName, economyState, callback) {
-        this.airstageClient.setEconomyState(
-            this.deviceId,
-            economyState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
 
     _refreshRelatedAccessoryCharacteristics() {
         const accessoryManager = this.platform.accessoryManager;

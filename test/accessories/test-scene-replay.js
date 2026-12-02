@@ -62,6 +62,35 @@ function createDevice(state) {
         };
     });
 
+    // Batched writes (DeviceWriteCoordinator), recorded as one write of the
+    // decoded values, e.g. ['setParameters', { 'power': 'ON', 'economy': 'ON' }]
+    const decoders = {};
+    const toggle = (value) => constants.PARAMETER_VALUE_TO_TOGGLE_MAP[value];
+
+    decoders[constants.PARAMETER_ON_OFF] = ['power', toggle];
+    decoders[constants.PARAMETER_OPERATION_MODE] = ['operationMode', (value) => constants.PARAMETER_VALUE_TO_OPERATION_MODE_MAP[value]];
+    decoders[constants.PARAMETER_SET_TEMPERATURE] = ['targetTemperature', (value) => (parseInt(value) / 10)];
+    decoders[constants.PARAMETER_FAN_SPEED] = ['fanSpeed', (value) => constants.PARAMETER_VALUE_TO_FAN_SPEED_MAP[value]];
+    decoders[constants.PARAMETER_AIRFLOW_VERTICAL_SWING] = ['swing', toggle];
+    decoders[constants.PARAMETER_AIRFLOW_VERTICAL_DIRECTION] = ['verticalDirection', (value) => parseInt(value)];
+    decoders[constants.PARAMETER_ECONOMY] = ['economy', toggle];
+    decoders[constants.PARAMETER_POWERFUL] = ['powerful', toggle];
+    decoders[constants.PARAMETER_ENERGY_SAVING_FAN] = ['energySavingFan', toggle];
+
+    client.setParameters = (deviceId, parameters, callback) => {
+        const values = {};
+
+        Object.keys(parameters).forEach((name) => {
+            const [key, decode] = decoders[name];
+
+            values[key] = decode(parameters[name]);
+        });
+
+        device.writes.push(['setParameters', values]);
+        Object.assign(device.state, values);
+        callback(null);
+    };
+
     device.client = client;
 
     return device;
@@ -257,7 +286,7 @@ Object.keys(deviceStates).forEach((stateName) => {
     ['FanAccessory', 'setSwingMode', Characteristic.SwingMode.SWING_ENABLED, {}, [['setAirflowVerticalSwingState', constants.TOGGLE_ON]]],
     ['HeaterCoolerAccessory', 'setActive', Characteristic.Active.INACTIVE, {}, [['setPowerState', constants.TOGGLE_OFF]]],
     ['HeaterCoolerAccessory', 'setTargetHeaterCoolerState', Characteristic.TargetHeaterCoolerState.HEAT, {}, [['setOperationMode', constants.OPERATION_MODE_HEAT]]],
-    ['HeaterCoolerAccessory', 'setTargetHeaterCoolerState', Characteristic.TargetHeaterCoolerState.HEAT, { 'power': constants.TOGGLE_OFF }, [['setPowerState', constants.TOGGLE_ON], ['setOperationMode', constants.OPERATION_MODE_HEAT]]],
+    ['HeaterCoolerAccessory', 'setTargetHeaterCoolerState', Characteristic.TargetHeaterCoolerState.HEAT, { 'power': constants.TOGGLE_OFF }, [['setParameters', { 'power': constants.TOGGLE_ON, 'operationMode': constants.OPERATION_MODE_HEAT }]]],
     ['HeaterCoolerAccessory', 'setCoolingThresholdTemperature', 23, {}, [['setTargetTemperature', 23]]],
     ['HeaterCoolerAccessory', 'setRotationSpeed', 25, {}, [['setFanSpeed', constants.FAN_SPEED_QUIET]]],
     ['HeaterCoolerAccessory', 'setSwingMode', Characteristic.SwingMode.SWING_ENABLED, {}, [['setAirflowVerticalSwingState', constants.TOGGLE_ON]]],
@@ -273,7 +302,11 @@ Object.keys(deviceStates).forEach((stateName) => {
     ['DryModeSwitchAccessory', 'setOn', true, {}, [['setOperationMode', constants.OPERATION_MODE_DRY]]],
     ['DryModeSwitchAccessory', 'setOn', false, { 'operationMode': constants.OPERATION_MODE_DRY }, [['setOperationMode', constants.OPERATION_MODE_AUTO]]],
     ['EconomySwitchAccessory', 'setOn', true, {}, [['setEconomyState', constants.TOGGLE_ON]]],
-    ['EconomySwitchAccessory', 'setOn', true, { 'power': constants.TOGGLE_OFF }, [['setPowerState', constants.TOGGLE_ON], ['setEconomyState', constants.TOGGLE_ON]]],
+    ['EconomySwitchAccessory', 'setOn', true, { 'power': constants.TOGGLE_OFF }, [['setParameters', { 'power': constants.TOGGLE_ON, 'economy': constants.TOGGLE_ON }]]],
+    ['ThermostatAccessory', 'setTargetHeatingCoolingState', Characteristic.TargetHeatingCoolingState.HEAT, { 'power': constants.TOGGLE_OFF }, [['setParameters', { 'power': constants.TOGGLE_ON, 'operationMode': constants.OPERATION_MODE_HEAT }]]],
+    ['VerticalAirflowDirectionAccessory', 'setActive', Characteristic.Active.ACTIVE, { 'power': constants.TOGGLE_OFF, 'swing': constants.TOGGLE_ON }, [['setParameters', { 'power': constants.TOGGLE_ON, 'swing': constants.TOGGLE_OFF }]]],
+    ['DryModeSwitchAccessory', 'setOn', true, { 'power': constants.TOGGLE_OFF }, [['setParameters', { 'power': constants.TOGGLE_ON, 'operationMode': constants.OPERATION_MODE_DRY }]]],
+    ['AutoFanSpeedSwitchAccessory', 'setOn', true, { 'power': constants.TOGGLE_OFF, 'fanSpeed': constants.FAN_SPEED_LOW }, [['setParameters', { 'power': constants.TOGGLE_ON, 'fanSpeed': constants.FAN_SPEED_AUTO }]]],
     ['EnergySavingFanSwitchAccessory', 'setOn', true, {}, [['setEnergySavingFanState', constants.TOGGLE_ON]]],
     ['FanModeSwitchAccessory', 'setOn', true, {}, [['setOperationMode', constants.OPERATION_MODE_FAN]]],
     ['MinimumHeatModeSwitchAccessory', 'setOn', true, {}, [['setMinimumHeatState', constants.TOGGLE_ON]]],
@@ -376,6 +409,156 @@ test('A scene captured with the unit off turns the unit off and keeps it off (ev
             [['setPowerState', constants.TOGGLE_OFF]]
         );
     }
+
+    mockHomebridge.resetMocks();
+});
+
+// Writes made at the same time (as HomeKit does for a scene) are written
+// together: these check the result doesn't depend on their order
+
+async function runSceneAtOnce(device, scene) {
+    const writes = scene.map(([accessoryName, setterName, value]) => {
+        const accessory = createAccessory(accessories[accessoryName], device);
+
+        return set(accessory, setterName, value);
+    });
+
+    await Promise.all(writes);
+}
+
+[
+    {
+        'name': 'Fan set to Auto and to a manual speed',
+        'state': 'unit on, auto, high, energy saving fan on',
+        'scene': [
+            ['FanAccessory', 'setTargetFanState', Characteristic.TargetFanState.AUTO],
+            ['FanAccessory', 'setRotationSpeed', 25]
+        ],
+        'writes': [['setFanSpeed', constants.FAN_SPEED_AUTO]]
+    },
+    {
+        'name': 'Auto fan speed switch on and a manual speed',
+        'state': 'unit on, auto, high, energy saving fan on',
+        'scene': [
+            ['AutoFanSpeedSwitchAccessory', 'setOn', true],
+            ['FanAccessory', 'setRotationSpeed', 50]
+        ],
+        'writes': [['setFanSpeed', constants.FAN_SPEED_AUTO]]
+    },
+    {
+        'name': 'Unit turned off and economy turned off',
+        'state': 'unit on, cool, auto fan speed, economy on',
+        'scene': [
+            ['HeaterCoolerAccessory', 'setActive', Characteristic.Active.INACTIVE],
+            ['EconomySwitchAccessory', 'setOn', false]
+        ],
+        'writes': [['setPowerState', constants.TOGGLE_OFF]]
+    },
+    {
+        'name': 'Unit turned off and set to another mode (Heater Cooler)',
+        'state': 'unit on, cool, auto fan speed, economy on',
+        'scene': [
+            ['HeaterCoolerAccessory', 'setActive', Characteristic.Active.INACTIVE],
+            ['HeaterCoolerAccessory', 'setTargetHeaterCoolerState', Characteristic.TargetHeaterCoolerState.HEAT],
+            ['HeaterCoolerAccessory', 'setHeatingThresholdTemperature', 21]
+        ],
+        'writes': [['setPowerState', constants.TOGGLE_OFF]]
+    },
+    {
+        'name': 'Thermostat turned off while a switch turns a feature on',
+        'state': 'unit on, fan, medium',
+        'scene': [
+            ['ThermostatAccessory', 'setTargetHeatingCoolingState', Characteristic.TargetHeatingCoolingState.OFF],
+            ['FanModeSwitchAccessory', 'setOn', true],
+            ['PowerfulSwitchAccessory', 'setOn', true]
+        ],
+        'writes': [['setPowerState', constants.TOGGLE_OFF]]
+    },
+    {
+        'name': 'Heater Cooler mode and heating threshold (unit in cool)',
+        'state': 'unit on, cool, auto fan speed, economy on',
+        'scene': [
+            ['HeaterCoolerAccessory', 'setTargetHeaterCoolerState', Characteristic.TargetHeaterCoolerState.HEAT],
+            ['HeaterCoolerAccessory', 'setHeatingThresholdTemperature', 21],
+            ['HeaterCoolerAccessory', 'setCoolingThresholdTemperature', 25]
+        ],
+        'writes': [['setParameters', { 'operationMode': constants.OPERATION_MODE_HEAT, 'targetTemperature': 21 }]]
+    },
+    {
+        'name': 'Vertical airflow set to swing and to a fixed position',
+        'state': 'unit on, cool, auto fan speed, economy on',
+        'scene': [
+            ['VerticalAirflowDirectionAccessory', 'setActive', Characteristic.Active.INACTIVE],
+            ['VerticalAirflowDirectionAccessory', 'setRotationSpeed', 100]
+        ],
+        'writes': [['setAirflowVerticalSwingState', constants.TOGGLE_ON]]
+    },
+    {
+        'name': 'Unit turned on with a mode, a temperature and features',
+        'state': 'unit off',
+        'scene': [
+            ['ThermostatAccessory', 'setTargetHeatingCoolingState', Characteristic.TargetHeatingCoolingState.HEAT],
+            ['ThermostatAccessory', 'setTargetTemperature', 23],
+            ['FanAccessory', 'setRotationSpeed', 100],
+            ['EconomySwitchAccessory', 'setOn', true]
+        ],
+        'writes': [['setParameters', {
+            'power': constants.TOGGLE_ON,
+            'operationMode': constants.OPERATION_MODE_HEAT,
+            'targetTemperature': 23,
+            'fanSpeed': constants.FAN_SPEED_HIGH,
+            'economy': constants.TOGGLE_ON
+        }]]
+    },
+    {
+        'name': 'Every value replayed as captured (unit on)',
+        'state': 'unit on, cool, auto fan speed, economy on',
+        'scene': [
+            ['ThermostatAccessory', 'setTargetHeatingCoolingState', Characteristic.TargetHeatingCoolingState.COOL],
+            ['ThermostatAccessory', 'setTargetTemperature', 24],
+            ['HeaterCoolerAccessory', 'setActive', Characteristic.Active.ACTIVE],
+            ['HeaterCoolerAccessory', 'setCoolingThresholdTemperature', 24],
+            ['FanAccessory', 'setTargetFanState', Characteristic.TargetFanState.AUTO],
+            ['FanAccessory', 'setRotationSpeed', 0],
+            ['VerticalAirflowDirectionAccessory', 'setRotationSpeed', 50],
+            ['EconomySwitchAccessory', 'setOn', true],
+            ['DryModeSwitchAccessory', 'setOn', false]
+        ],
+        'writes': []
+    }
+].forEach(({ name, state, scene, writes }) => {
+    test('Written at the same time: ' + name + ' (every order)', async () => {
+        const orders = (scene.length <= 4 ? permutations(scene) : [scene, scene.slice().reverse()]);
+
+        for (const order of orders) {
+            const device = createDevice(deviceStates[state]);
+
+            await runSceneAtOnce(device, order);
+
+            assert.deepStrictEqual(device.writes, writes);
+        }
+
+        mockHomebridge.resetMocks();
+    });
+});
+
+test('A failed write is reported to every setter of the batch', async () => {
+    const device = createDevice(deviceStates['unit off']);
+
+    device.client.setParameters = (deviceId, parameters, callback) => callback('setParameters error');
+    device.client.setPowerState = (deviceId, value, callback) => callback('setPowerState error');
+
+    const results = await Promise.allSettled([
+        set(createAccessory(accessories.EconomySwitchAccessory, device), 'setOn', true),
+        set(createAccessory(accessories.PowerfulSwitchAccessory, device), 'setOn', true)
+    ]);
+
+    // The batch failed, then the fallback (one value at a time) failed on
+    // its first write (power)
+    assert.deepStrictEqual(
+        results.map((result) => result.reason),
+        ['setPowerState error', 'setPowerState error']
+    );
 
     mockHomebridge.resetMocks();
 });

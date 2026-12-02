@@ -3,6 +3,7 @@
 const { mock } = require('node:test');
 const hap = require('hap-nodejs');
 const PlatformAccessoryManager = require('../platform-accessory-manager');
+const DeviceWriteCoordinator = require('../device-write-coordinator');
 const airstage = require('../airstage');
 
 const airstageCloudClient = new airstage.cloud.Client(
@@ -94,9 +95,13 @@ const mockPlatform = {
     'log': {
         'debug': mock.fn(() => {}),
         'error': mock.fn(() => {}),
-        'info': mock.fn(() => {})
+        'info': mock.fn(() => {}),
+        'warn': mock.fn(() => {})
     }
 };
+
+// No batching window in tests: writes are written on the next tick
+mockPlatform['writeCoordinator'] = new DeviceWriteCoordinator(mockPlatform.log, 0, 0);
 
 mockPlatform['accessoryManager'] = new PlatformAccessoryManager(mockPlatform);
 
@@ -118,6 +123,7 @@ class MockHomebridge {
         mockPlatform.log.debug.mock.resetCalls();
         mockPlatform.log.error.mock.resetCalls();
         mockPlatform.log.info.mock.resetCalls();
+        mockPlatform.log.warn.mock.resetCalls();
         mockPlatform.accessories = [];
         mockPlatform.lanDeviceIds = [];
     }

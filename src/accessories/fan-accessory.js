@@ -46,8 +46,6 @@ class FanAccessory extends Accessory {
         this.service.getCharacteristic(this.Characteristic.SwingMode)
             .on('get', this.getSwingMode.bind(this))
             .on('set', this.setSwingMode.bind(this));
-
-        this._setFanSpeedHandle = null;
     }
 
     getActive(callback) {
@@ -92,16 +90,7 @@ class FanAccessory extends Accessory {
             powerState = airstage.constants.TOGGLE_OFF;
         }
 
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getPowerState.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            powerState,
-            callback,
-            this._setPowerState.bind(this, methodName, powerState, callback)
-        );
+        this._write(methodName, { 'power': powerState }, callback);
     }
 
     getCurrentFanState(callback) {
@@ -168,15 +157,9 @@ class FanAccessory extends Accessory {
         this._logMethodCall(methodName, value);
 
         if (value === this.Characteristic.TargetFanState.AUTO) {
-            // A manual speed written just before (e.g. by the same HomeKit
-            // scene) would otherwise be applied after this, overriding Auto
-            this._cancelPendingFanSpeed();
-
-            this._setFanSpeed(
-                methodName,
-                airstage.constants.FAN_SPEED_AUTO,
-                callback
-            );
+            // "fanAuto" beats a manual speed written at the same time (e.g.
+            // RotationSpeed, by the same HomeKit scene)
+            this._write(methodName, { 'fanAuto': true }, callback);
         } else {
             this._logMethodCallResult(methodName, null, null);
 
@@ -245,7 +228,7 @@ class FanAccessory extends Accessory {
         );
     }
 
-    setRotationSpeed(value, callback, withSetTimeout = true) {
+    setRotationSpeed(value, callback) {
         const methodName = this.setRotationSpeed.name;
 
         this._logMethodCall(methodName, value);
@@ -266,22 +249,9 @@ class FanAccessory extends Accessory {
             fanSpeed = airstage.constants.FAN_SPEED_HIGH;
         }
 
-        if (withSetTimeout) {
-            this._cancelPendingFanSpeed();
-
-            this._setFanSpeedHandle = setTimeout(
-                (function() {
-                    this._setFanSpeedHandle = null;
-
-                    this._setFanSpeed(methodName, fanSpeed);
-                }).bind(this),
-                500
-            );
-
-            callback(null);
-        } else {
-            this._setFanSpeed(methodName, fanSpeed, callback);
-        }
+        // Writes made while the slider is being dragged are batched by the
+        // write coordinator, so only the last speed is written
+        this._write(methodName, { 'fanSpeed': fanSpeed }, callback);
     }
 
     getSwingMode(callback) {
@@ -326,103 +296,7 @@ class FanAccessory extends Accessory {
             swingState = airstage.constants.TOGGLE_OFF;
         }
 
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getAirflowVerticalSwingState.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            swingState,
-            callback,
-            (function() {
-                this.airstageClient.setAirflowVerticalSwingState(
-                    this.deviceId,
-                    swingState,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
-    }
-
-    _setPowerState(methodName, powerState, callback) {
-        this.airstageClient.setPowerState(
-            this.deviceId,
-            powerState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
-
-    _cancelPendingFanSpeed() {
-        if (this._setFanSpeedHandle !== null) {
-            clearTimeout(this._setFanSpeedHandle);
-            this._setFanSpeedHandle = null;
-        }
-    }
-
-    // Without a callback (delayed write from setRotationSpeed), the result
-    // is only logged
-    _setFanSpeed(methodName, fanSpeed, callback = null) {
-        if (callback === null) {
-            callback = function() {};
-        }
-
-        // Checked when the write actually happens, so that a delayed write
-        // compares against the speed the unit has at that point
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getFanSpeed.bind(
-                this.airstageClient,
-                this.deviceId
-            ),
-            fanSpeed,
-            callback,
-            (function() {
-                this.airstageClient.setFanSpeed(
-                    this.deviceId,
-                    fanSpeed,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
+        this._write(methodName, { 'swing': swingState }, callback);
     }
 
     _refreshRelatedAccessoryCharacteristics() {

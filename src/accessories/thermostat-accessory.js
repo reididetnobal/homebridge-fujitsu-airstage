@@ -201,69 +201,38 @@ class ThermostatAccessory extends Accessory {
                 }
 
                 if (value === this.Characteristic.TargetHeatingCoolingState.OFF) {
-                    if (powerState === airstage.constants.TOGGLE_ON) {
-                        this.airstageClient.setPowerState(
-                            this.deviceId,
-                            airstage.constants.TOGGLE_OFF,
-                            (function(error) {
-                                if (error) {
-                                    this._logMethodCallResult(methodName, error);
-
-                                    return callback(error);
-                                }
-
-                                this._logMethodCallResult(methodName, null, null);
-
-                                this._refreshDynamicServiceCharacteristics();
-                                this._refreshRelatedAccessoryCharacteristics();
-
-                                callback(null);
-                            }).bind(this)
-                        );
-                    } else if (powerState === airstage.constants.TOGGLE_OFF) {
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }
+                    // Nothing is written when the unit is already off
+                    this._write(
+                        methodName,
+                        { 'power': airstage.constants.TOGGLE_OFF },
+                        callback
+                    );
+                } else if (powerState === airstage.constants.TOGGLE_OFF) {
+                    // Powers the unit on and sets the mode in the same write
+                    this._write(
+                        methodName,
+                        {
+                            'power': airstage.constants.TOGGLE_ON,
+                            'operationMode': operationMode
+                        },
+                        callback
+                    );
                 } else {
-                    if (powerState === airstage.constants.TOGGLE_OFF) {
-                        this.airstageClient.setPowerState(
-                            this.deviceId,
-                            airstage.constants.TOGGLE_ON,
-                            (function(error) {
-                                if (error) {
-                                    this._logMethodCallResult(methodName, error);
-
-                                    return callback(error);
-                                }
-
-                                this._setOperationMode(
-                                    methodName,
-                                    operationMode,
-                                    callback
-                                );
-                            }).bind(this)
-                        );
-                    } else if (powerState === airstage.constants.TOGGLE_ON) {
-                        // Compared with what this accessory reports rather
-                        // than the unit's mode: Dry is reported as COOL, so a
-                        // replayed COOL must not switch the unit out of Dry
-                        this._writeIfChanged(
+                    // Compared with what this accessory reports rather than
+                    // the unit's mode: Dry is reported as COOL, so a replayed
+                    // COOL must not switch the unit out of Dry
+                    this._writeIfChanged(
+                        methodName,
+                        this.getTargetHeatingCoolingState.bind(this),
+                        value,
+                        callback,
+                        this._write.bind(
+                            this,
                             methodName,
-                            this.getTargetHeatingCoolingState.bind(this),
-                            value,
-                            callback,
-                            this._setOperationMode.bind(
-                                this,
-                                methodName,
-                                operationMode,
-                                callback
-                            )
-                        );
-                    }
+                            { 'operationMode': operationMode },
+                            callback
+                        )
+                    );
                 }
             }).bind(this)
         );
@@ -318,37 +287,7 @@ class ThermostatAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getTargetTemperature.bind(
-                this.airstageClient,
-                this.deviceId,
-                airstage.constants.TEMPERATURE_SCALE_CELSIUS
-            ),
-            value,
-            callback,
-            (function() {
-                this.airstageClient.setTargetTemperature(
-                    this.deviceId,
-                    value,
-                    airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-                    (function (error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
+        this._write(methodName, { 'targetTemperature': value }, callback);
     }
 
     getTemperatureDisplayUnits(callback) {
@@ -429,27 +368,6 @@ class ThermostatAccessory extends Accessory {
                 this._logMethodCallResult(methodName, null, value);
 
                 callback(null, value);
-            }).bind(this)
-        );
-    }
-
-    _setOperationMode(methodName, operationMode, callback) {
-        this.airstageClient.setOperationMode(
-            this.deviceId,
-            operationMode,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshDynamicServiceCharacteristics();
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
             }).bind(this)
         );
     }

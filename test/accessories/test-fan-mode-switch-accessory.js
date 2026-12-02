@@ -327,6 +327,15 @@ test('FanModeSwitchAccessory#setOn when getPowerState returns OFF and setPowerSt
             callback('setPowerState error');
         }
     );
+    // The current value is read before writing (power on and the new
+    // value are written together)
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'getOperationMode',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.OPERATION_MODE_COOL);
+        }
+    );
     const fanModeSwitchAccessory = new FanModeSwitchAccessory(
         mockHomebridge.platform,
         platformAccessory

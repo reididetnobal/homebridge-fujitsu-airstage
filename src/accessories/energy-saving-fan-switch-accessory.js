@@ -100,41 +100,17 @@ class EnergySavingFanSwitchAccessory extends Accessory {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
+                const changes = {
+                    'energySavingFan': energySavingFanState
+                };
+
+                // Turning this on while the unit is off powers the unit on
+                // (in the same write)
                 if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
-
-                                return callback(error);
-                            }
-
-                            this._setEnergySavingFanState(
-                                methodName,
-                                energySavingFanState,
-                                callback
-                            );
-                        }).bind(this)
-                    );
-                } else {
-                    this._writeIfChanged(
-                        methodName,
-                        this.airstageClient.getEnergySavingFanState.bind(
-                            this.airstageClient,
-                            this.deviceId
-                        ),
-                        energySavingFanState,
-                        callback,
-                        this._setEnergySavingFanState.bind(
-                            this,
-                            methodName,
-                            energySavingFanState,
-                            callback
-                        )
-                    );
+                    changes.power = airstage.constants.TOGGLE_ON;
                 }
+
+                this._write(methodName, changes, callback);
             }).bind(this)
         );
     }
@@ -162,25 +138,6 @@ class EnergySavingFanSwitchAccessory extends Accessory {
         );
     }
 
-    _setEnergySavingFanState(methodName, energySavingFanState, callback) {
-        this.airstageClient.setEnergySavingFanState(
-            this.deviceId,
-            energySavingFanState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
 
     _refreshRelatedAccessoryCharacteristics() {
         const accessoryManager = this.platform.accessoryManager;

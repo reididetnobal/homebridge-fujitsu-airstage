@@ -353,6 +353,15 @@ test('AutoFanSpeedSwitchAccessory#setOn when getPowerState returns OFF and setPo
             callback('setPowerState error');
         }
     );
+    // The current value is read before writing (power on and the new
+    // value are written together)
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'getFanSpeed',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.FAN_SPEED_LOW);
+        }
+    );
     const autoFanSpeedSwitchAccessory = new AutoFanSpeedSwitchAccessory(
         mockHomebridge.platform,
         platformAccessory

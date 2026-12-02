@@ -2,6 +2,7 @@
 
 const ConfigManager = require('./config-manager');
 const PlatformAccessoryManager = require('./platform-accessory-manager');
+const DeviceWriteCoordinator = require('./device-write-coordinator');
 const accessories = require('./accessories');
 const airstage = require('./airstage');
 const settings = require('./settings');
@@ -32,6 +33,7 @@ class Platform {
 
         this.configManager = new ConfigManager(this.config, this.api);
         this.accessoryManager = new PlatformAccessoryManager(this);
+        this.writeCoordinator = new DeviceWriteCoordinator(this.log);
 
         const tokens = this.configManager.getTokens();
 

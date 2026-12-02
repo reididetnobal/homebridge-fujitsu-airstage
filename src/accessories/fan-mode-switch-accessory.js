@@ -102,31 +102,12 @@ class FanModeSwitchAccessory extends Accessory {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
-                if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
-
-                                return callback(error);
-                            }
-
-                            this._setOperationMode(
-                                methodName,
-                                operationMode,
-                                callback
-                            );
-                        }).bind(this)
-                    );
-                } else {
-                    this._setOperationMode(
-                        methodName,
-                        operationMode,
-                        callback
-                    );
-                }
+                this._setOperationMode(
+                    methodName,
+                    operationMode,
+                    powerState,
+                    callback
+                );
             }).bind(this)
         );
     }
@@ -154,7 +135,7 @@ class FanModeSwitchAccessory extends Accessory {
         );
     }
 
-    _setOperationMode(methodName, operationMode, callback) {
+    _setOperationMode(methodName, operationMode, powerState, callback) {
         this.airstageClient.getOperationMode(
             this.deviceId,
             (function(error, currentOperationMode) {
@@ -164,36 +145,34 @@ class FanModeSwitchAccessory extends Accessory {
                     return callback(error);
                 }
 
-                // The switch is on when the unit is in Fan mode: nothing to
-                // write when it's already in the requested state (turning the
-                // switch off while the unit is in another mode would
-                // otherwise switch the unit to the last known mode or Auto)
+                // The switch is on when the unit is on and in Fan mode:
+                // nothing to write when it's already in the requested state
+                // (turning the switch off while the unit is in another mode
+                // would otherwise switch the unit to the last known mode or
+                // Auto)
                 if (
+                    powerState === airstage.constants.TOGGLE_ON &&
                     (currentOperationMode === airstage.constants.OPERATION_MODE_FAN) ===
                     (operationMode === airstage.constants.OPERATION_MODE_FAN)
                 ) {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
-                this.lastKnownOperationMode = currentOperationMode;
+                if (currentOperationMode !== airstage.constants.OPERATION_MODE_FAN) {
+                    this.lastKnownOperationMode = currentOperationMode;
+                }
 
-                this.airstageClient.setOperationMode(
-                    this.deviceId,
-                    operationMode,
-                    (function(error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
+                const changes = {
+                    'operationMode': operationMode
+                };
 
-                            return callback(error);
-                        }
+                // Turning this on while the unit is off powers the unit on
+                // (in the same write)
+                if (powerState === airstage.constants.TOGGLE_OFF) {
+                    changes.power = airstage.constants.TOGGLE_ON;
+                }
 
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
+                this._write(methodName, changes, callback);
             }).bind(this)
         );
     }

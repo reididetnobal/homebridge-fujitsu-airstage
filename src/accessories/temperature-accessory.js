@@ -201,23 +201,10 @@ class TemperatureAccessory extends Accessory {
 
                 if (value === this.Characteristic.TargetHeatingCoolingState.OFF) {
                     if (powerState === airstage.constants.TOGGLE_ON) {
-                        this.airstageClient.setPowerState(
-                            this.deviceId,
-                            airstage.constants.TOGGLE_OFF,
-                            (function(error) {
-                                if (error) {
-                                    this._logMethodCallResult(methodName, error);
-
-                                    return callback(error);
-                                }
-
-                                this._logMethodCallResult(methodName, null, null);
-
-                                this._refreshDynamicServiceCharacteristics();
-                                this._refreshRelatedAccessoryCharacteristics();
-
-                                callback(null);
-                            }).bind(this)
+                        this._write(
+                            methodName,
+                            { 'power': airstage.constants.TOGGLE_OFF },
+                            callback
                         );
                     } else if (powerState === airstage.constants.TOGGLE_OFF) {
                         this._logMethodCallResult(methodName, null, null);
@@ -229,23 +216,10 @@ class TemperatureAccessory extends Accessory {
                     }
                 } else {
                     if (powerState === airstage.constants.TOGGLE_OFF) {
-                        this.airstageClient.setPowerState(
-                            this.deviceId,
-                            airstage.constants.TOGGLE_ON,
-                            (function(error) {
-                                if (error) {
-                                    this._logMethodCallResult(methodName, error);
-
-                                    return callback(error);
-                                }
-
-                                this._refreshDynamicServiceCharacteristics();
-                                this._refreshRelatedAccessoryCharacteristics();
-
-                                this._logMethodCallResult(methodName, null, null);
-
-                                callback(null);
-                            }).bind(this)
+                        this._write(
+                            methodName,
+                            { 'power': airstage.constants.TOGGLE_ON },
+                            callback
                         );
                     } else if (powerState === airstage.constants.TOGGLE_ON) {
                         this._logMethodCallResult(methodName, null, null);
@@ -309,37 +283,7 @@ class TemperatureAccessory extends Accessory {
 
         this._logMethodCall(methodName, value);
 
-        this._writeIfChanged(
-            methodName,
-            this.airstageClient.getTargetTemperature.bind(
-                this.airstageClient,
-                this.deviceId,
-                airstage.constants.TEMPERATURE_SCALE_CELSIUS
-            ),
-            value,
-            callback,
-            (function() {
-                this.airstageClient.setTargetTemperature(
-                    this.deviceId,
-                    value,
-                    airstage.constants.TEMPERATURE_SCALE_CELSIUS,
-                    (function (error) {
-                        if (error) {
-                            this._logMethodCallResult(methodName, error);
-
-                            return callback(error);
-                        }
-
-                        this._logMethodCallResult(methodName, null, null);
-
-                        this._refreshDynamicServiceCharacteristics();
-                        this._refreshRelatedAccessoryCharacteristics();
-
-                        callback(null);
-                    }).bind(this)
-                );
-            }).bind(this)
-        );
+        this._write(methodName, { 'targetTemperature': value }, callback);
     }
 
     getTemperatureDisplayUnits(callback) {

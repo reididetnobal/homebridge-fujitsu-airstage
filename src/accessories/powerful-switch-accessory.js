@@ -100,41 +100,17 @@ class PowerfulSwitchAccessory extends Accessory {
                     return this._completeWithoutChange(methodName, callback);
                 }
 
+                const changes = {
+                    'powerful': powerfulState
+                };
+
+                // Turning this on while the unit is off powers the unit on
+                // (in the same write)
                 if (powerState === airstage.constants.TOGGLE_OFF) {
-                    this.airstageClient.setPowerState(
-                        this.deviceId,
-                        airstage.constants.TOGGLE_ON,
-                        (function(error) {
-                            if (error) {
-                                this._logMethodCallResult(methodName, error);
-
-                                return callback(error);
-                            }
-
-                            this._setPowerfulState(
-                                methodName,
-                                powerfulState,
-                                callback
-                            );
-                        }).bind(this)
-                    );
-                } else {
-                    this._writeIfChanged(
-                        methodName,
-                        this.airstageClient.getPowerfulState.bind(
-                            this.airstageClient,
-                            this.deviceId
-                        ),
-                        powerfulState,
-                        callback,
-                        this._setPowerfulState.bind(
-                            this,
-                            methodName,
-                            powerfulState,
-                            callback
-                        )
-                    );
+                    changes.power = airstage.constants.TOGGLE_ON;
                 }
+
+                this._write(methodName, changes, callback);
             }).bind(this)
         );
     }
@@ -162,25 +138,6 @@ class PowerfulSwitchAccessory extends Accessory {
         );
     }
 
-    _setPowerfulState(methodName, powerfulState, callback) {
-        this.airstageClient.setPowerfulState(
-            this.deviceId,
-            powerfulState,
-            (function(error) {
-                if (error) {
-                    this._logMethodCallResult(methodName, error);
-
-                    return callback(error);
-                }
-
-                this._logMethodCallResult(methodName, null, null);
-
-                this._refreshRelatedAccessoryCharacteristics();
-
-                callback(null);
-            }).bind(this)
-        );
-    }
 
     _refreshRelatedAccessoryCharacteristics() {
         const accessoryManager = this.platform.accessoryManager;
