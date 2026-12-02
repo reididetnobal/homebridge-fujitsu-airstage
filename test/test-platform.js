@@ -776,7 +776,9 @@ test('Platform#discoverDevices registers accessory when enableVerticalAirflowDir
                 },
                 'parameters': {
                     'testDevice': {
-                        'iu_model': 'Fujitsu Mini Split'
+                        'iu_model': 'Fujitsu Mini Split',
+                        'iu_af_dir_vrt': '1',
+                        'iu_af_swg_vrt': '0'
                     }
                 }
             });
@@ -1178,7 +1180,8 @@ test('Platform#discoverDevices registers accessory when enableEconomySwitch is t
                 },
                 'parameters': {
                     'testDevice': {
-                        'iu_model': 'Fujitsu Mini Split'
+                        'iu_model': 'Fujitsu Mini Split',
+                        'iu_economy': '0'
                     }
                 }
             });
@@ -1312,7 +1315,8 @@ test('Platform#discoverDevices registers accessory when enableEnergySavingFanSwi
                 },
                 'parameters': {
                     'testDevice': {
-                        'iu_model': 'Fujitsu Mini Split'
+                        'iu_model': 'Fujitsu Mini Split',
+                        'iu_fan_ctrl': '0'
                     }
                 }
             });
@@ -1580,7 +1584,8 @@ test('Platform#discoverDevices registers accessory when enableMinimumHeatModeSwi
                 },
                 'parameters': {
                     'testDevice': {
-                        'iu_model': 'Fujitsu Mini Split'
+                        'iu_model': 'Fujitsu Mini Split',
+                        'iu_min_heat': '0'
                     }
                 }
             });
@@ -1714,7 +1719,8 @@ test('Platform#discoverDevices registers accessory when enablePowerfulSwitch is 
                 },
                 'parameters': {
                     'testDevice': {
-                        'iu_model': 'Fujitsu Mini Split'
+                        'iu_model': 'Fujitsu Mini Split',
+                        'iu_powerful': '0'
                     }
                 }
             });
@@ -1797,4 +1803,104 @@ test('Platform#discoverDevices does not register accessory when enablePowerfulSw
 
         done();
     });
+});
+
+// Optional accessories are only added when the unit supports them
+
+function createPlatformWithDevice(context, config, deviceParameters) {
+    const platform = new Platform(
+        mockHomebridge.platform.log,
+        Object.assign({
+            'platform': 'fujitsu-airstage',
+            'enableCloudControl': true,
+            'region': 'us',
+            'country': 'United States',
+            'language': 'en',
+            'email': 'test@example.com',
+            'password': 'test1234',
+            'cloudPollingInterval': 30,
+            'lanDevices': [],
+            'lanTemperatureScale': 'C',
+            'lanPollingInterval': 30,
+            'lanPollingIntervalUnits': 'm',
+            'enableThermostat': false,
+            'enableFan': false
+        }, config),
+        mockHomebridge.platform.api,
+        false
+    );
+
+    context.mock.method(platform.airstageCloudClient, 'refreshTokenOrAuthenticate', (callback) => callback(null));
+    context.mock.method(platform.airstageCloudClient, 'getUserMetadata', (callback) => callback(null));
+    context.mock.method(platform.airstageCloudClient, 'getDevices', (limit, callback) => {
+        callback(null, {
+            'metadata': { 'testDevice': { 'deviceName': 'Test Device' } },
+            'parameters': { 'testDevice': Object.assign({ 'iu_model': 'Fujitsu Mini Split' }, deviceParameters) }
+        });
+    });
+
+    return platform;
+}
+
+[
+    // [config flag, accessory name, parameters the unit reports]
+    ['enableEconomySwitch', 'Test Device Economy Switch', {}],
+    ['enableEconomySwitch', 'Test Device Economy Switch', { 'iu_economy': null }],
+    ['enablePowerfulSwitch', 'Test Device Powerful Switch', { 'iu_powerful': null }],
+    ['enableEnergySavingFanSwitch', 'Test Device Energy Saving Fan Switch', {}],
+    ['enableMinimumHeatModeSwitch', 'Test Device Minimum Heat Mode Switch', { 'iu_min_heat': null }],
+    ['enableVerticalAirflowDirection', 'Test Device Vertical Airflow Direction', { 'iu_af_dir_vrt': '2' }]
+].forEach(([flag, accessoryName, deviceParameters]) => {
+    test('Platform#discoverDevices does not add ' + accessoryName + ' when the unit reports ' + JSON.stringify(deviceParameters), (context, done) => {
+        const config = {};
+        config[flag] = true;
+        const platform = createPlatformWithDevice(context, config, deviceParameters);
+
+        platform.discoverDevices(function(error) {
+            assert.strictEqual(error, null);
+            assert.strictEqual(platform.accessories.length, 0);
+            assert.ok(mockHomebridge.platform.log.info.mock.calls.some((call) => (
+                call.arguments[0].startsWith('Not adding accessory because the unit does not support it') &&
+                call.arguments[1] === accessoryName
+            )));
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+});
+
+test('Platform#discoverDevices keeps an existing accessory the unit does not support, with a warning', (context, done) => {
+    const platform = createPlatformWithDevice(context, { 'enableEconomySwitch': true }, { 'iu_economy': null });
+    const existingAccessory = new mockHomebridge.platform.api.platformAccessory(
+        'Test Device Economy Switch',
+        platform.accessoryManager._getAccessoryUuid('testDevice', 'economy-switch')
+    );
+
+    platform.configureAccessory(existingAccessory);
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.deepStrictEqual(platform.accessories, [existingAccessory]);
+        assert.strictEqual(mockHomebridge.platform.api.unregisterPlatformAccessories.mock.callCount(), 0);
+        assert.ok(mockHomebridge.platform.log.warn.mock.calls.some((call) => (
+            call.arguments[0].startsWith('Test Device Economy Switch may not work: the unit does not report iu_economy')
+        )));
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+test('Platform#_configureAirstageDevice adds optional accessories when the unit\'s parameters are unknown', (context) => {
+    const platform = createPlatformWithDevice(context, { 'enablePowerfulSwitch': true }, {});
+
+    platform._configureAirstageDevice('testDevice', 'Test Device', 'Fujitsu Mini Split');
+
+    assert.strictEqual(platform.accessories.length, 1);
+    assert.strictEqual(platform.accessories[0].name, 'Test Device Powerful Switch');
+
+    mockHomebridge.resetMocks();
 });

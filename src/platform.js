@@ -3,6 +3,8 @@
 const ConfigManager = require('./config-manager');
 const PlatformAccessoryManager = require('./platform-accessory-manager');
 const DeviceWriteCoordinator = require('./device-write-coordinator');
+const capabilities = require('./capabilities');
+const constants = require('./constants');
 const accessories = require('./accessories');
 const airstage = require('./airstage');
 const settings = require('./settings');
@@ -194,7 +196,8 @@ class Platform {
                     this._configureAirstageDevice(
                         deviceId,
                         deviceName,
-                        model
+                        model,
+                        deviceParameters
                     );
                 }).bind(this));
             }, this);
@@ -267,7 +270,8 @@ class Platform {
                         this._configureAirstageDevice(
                             deviceId,
                             deviceName,
-                            model
+                            model,
+                            deviceParameters
                         );
                     }
                 }, this);
@@ -279,10 +283,13 @@ class Platform {
         }).bind(this));
     }
 
+    // deviceParameters: the parameters the unit reported when it was
+    // discovered, used to only add optional accessories it supports
     _configureAirstageDevice(
         deviceId,
         deviceName,
-        model
+        model,
+        deviceParameters = null
     ) {
         // Heater Cooler
         if (this.config.enableHeaterCooler) {
@@ -349,10 +356,17 @@ class Platform {
 
         // Vertical airflow direction
         if (this.config.enableVerticalAirflowDirection) {
-            this.accessoryManager.registerVerticalAirflowDirectionAccessory(
+            this._registerIfSupported(
+                constants.ACCESSORY_SUFFIX_VERTICAL_AIRFLOW_DIRECTION,
                 deviceId,
                 deviceName,
-                model
+                deviceParameters,
+                this.accessoryManager.registerVerticalAirflowDirectionAccessory.bind(
+                    this.accessoryManager,
+                    deviceId,
+                    deviceName,
+                    model
+                )
             );
         } else {
             this.accessoryManager.unregisterVerticalAirflowDirectionAccessory(
@@ -391,10 +405,17 @@ class Platform {
 
         // "Economy" switch
         if (this.config.enableEconomySwitch) {
-            this.accessoryManager.registerEconomySwitchAccessory(
+            this._registerIfSupported(
+                constants.ACCESSORY_SUFFIX_ECONOMY_SWITCH,
                 deviceId,
                 deviceName,
-                model
+                deviceParameters,
+                this.accessoryManager.registerEconomySwitchAccessory.bind(
+                    this.accessoryManager,
+                    deviceId,
+                    deviceName,
+                    model
+                )
             );
         } else {
             this.accessoryManager.unregisterEconomySwitchAccessory(
@@ -405,10 +426,17 @@ class Platform {
 
         // "Energy Saving Fan" switch
         if (this.config.enableEnergySavingFanSwitch) {
-            this.accessoryManager.registerEnergySavingFanSwitchAccessory(
+            this._registerIfSupported(
+                constants.ACCESSORY_SUFFIX_ENERGY_SAVING_FAN_SWITCH,
                 deviceId,
                 deviceName,
-                model
+                deviceParameters,
+                this.accessoryManager.registerEnergySavingFanSwitchAccessory.bind(
+                    this.accessoryManager,
+                    deviceId,
+                    deviceName,
+                    model
+                )
             );
         } else {
             this.accessoryManager.unregisterEnergySavingFanSwitchAccessory(
@@ -433,10 +461,17 @@ class Platform {
 
         // "Minimum Heat Mode" switch
         if (this.config.enableMinimumHeatModeSwitch) {
-            this.accessoryManager.registerMinimumHeatModeSwitchAccessory(
+            this._registerIfSupported(
+                constants.ACCESSORY_SUFFIX_MINIMUM_HEAT_MODE_SWITCH,
                 deviceId,
                 deviceName,
-                model
+                deviceParameters,
+                this.accessoryManager.registerMinimumHeatModeSwitchAccessory.bind(
+                    this.accessoryManager,
+                    deviceId,
+                    deviceName,
+                    model
+                )
             );
         } else {
             this.accessoryManager.unregisterMinimumHeatModeSwitchAccessory(
@@ -447,10 +482,17 @@ class Platform {
 
         // "Powerful" switch
         if (this.config.enablePowerfulSwitch) {
-            this.accessoryManager.registerPowerfulSwitchAccessory(
+            this._registerIfSupported(
+                constants.ACCESSORY_SUFFIX_POWERFUL_SWITCH,
                 deviceId,
                 deviceName,
-                model
+                deviceParameters,
+                this.accessoryManager.registerPowerfulSwitchAccessory.bind(
+                    this.accessoryManager,
+                    deviceId,
+                    deviceName,
+                    model
+                )
             );
         } else {
             this.accessoryManager.unregisterPowerfulSwitchAccessory(
@@ -458,6 +500,39 @@ class Platform {
                 deviceName
             );
         }
+    }
+
+    // Optional accessories are only added when the unit supports them (see
+    // capabilities.js). An existing accessory is kept even when the unit
+    // doesn't seem to support it: removing it would lose its HomeKit room,
+    // name and automations.
+    _registerIfSupported(suffix, deviceId, deviceName, deviceParameters, register) {
+        const unsupportedParameters = capabilities.getUnsupportedParameters(
+            suffix,
+            deviceParameters
+        );
+
+        if (unsupportedParameters.length === 0) {
+            return register();
+        }
+
+        const accessoryName = this.accessoryManager.getAccessoryName(deviceName, suffix);
+
+        if (this.accessoryManager.hasAccessory(deviceId, suffix)) {
+            this.log.warn(
+                accessoryName + ' may not work: the unit does not report ' +
+                unsupportedParameters.join(', ') + '. Keeping the accessory; ' +
+                'disable it in the config to remove it.'
+            );
+
+            return register();
+        }
+
+        this.log.info(
+            'Not adding accessory because the unit does not support it (it does not report ' +
+            unsupportedParameters.join(', ') + '):',
+            accessoryName
+        );
     }
 
     _refreshAirstageCloudClientTokenOrAuthenticate() {
