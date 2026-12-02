@@ -1058,3 +1058,114 @@ test('FanAccessory#setTargetFanState(AUTO) beats a manual speed written at the s
 
     mockHomebridge.resetMocks();
 });
+
+// fanTileCanPowerOff
+
+function setFanTileCanPowerOff(context, value) {
+    const previousConfig = mockHomebridge.platform.config;
+
+    mockHomebridge.platform.config = { 'fanTileCanPowerOff': value };
+    context.after(() => {
+        mockHomebridge.platform.config = previousConfig;
+    });
+}
+
+// Recorded before calling back (mock.calls is only updated once the mocked
+// method returns)
+function recordPowerStateWrites(context) {
+    const writes = [];
+
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'getPowerState',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.TOGGLE_ON);
+        }
+    );
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'setPowerState',
+        (deviceId, powerState, callback) => {
+            writes.push(powerState);
+            callback(null);
+        }
+    );
+
+    return writes;
+}
+
+test('FanAccessory#setActive(INACTIVE) is ignored when fanTileCanPowerOff is false, and HomeKit gets the actual state back', (context, done) => {
+    setFanTileCanPowerOff(context, false);
+    const writes = recordPowerStateWrites(context);
+    const fanAccessory = new FanAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+    mockHomebridge.resetMocks();
+
+    fanAccessory.setActive(fanAccessory.Characteristic.Active.INACTIVE, function(error) {
+        assert.strictEqual(error, null);
+        assert.deepStrictEqual(writes, []);
+
+        // The characteristics are refreshed once HomeKit has applied the
+        // value it wrote
+        assert.strictEqual(mockHomebridge.characteristic.emit.mock.callCount(), 0);
+
+        // (this callback runs before the accessory schedules the refresh)
+        setImmediate(() => setImmediate(() => {
+            const refreshed = mockHomebridge.characteristic.emit.mock.calls
+                .filter((call) => call.arguments[0] === 'get');
+
+            assert.ok(refreshed.length > 0);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        }));
+    });
+});
+
+test('FanAccessory#setActive(ACTIVE) still turns the unit on when fanTileCanPowerOff is false', (context, done) => {
+    setFanTileCanPowerOff(context, false);
+    const writes = recordPowerStateWrites(context);
+    context.mock.method(
+        platformAccessory.context.airstageClient,
+        'getPowerState',
+        (deviceId, callback) => {
+            callback(null, airstage.constants.TOGGLE_OFF);
+        }
+    );
+    const fanAccessory = new FanAccessory(
+        mockHomebridge.platform,
+        platformAccessory
+    );
+
+    fanAccessory.setActive(fanAccessory.Characteristic.Active.ACTIVE, function(error) {
+        assert.strictEqual(error, null);
+        assert.deepStrictEqual(writes, [airstage.constants.TOGGLE_ON]);
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+[true, undefined].forEach((value) => {
+    test('FanAccessory#setActive(INACTIVE) turns the unit off when fanTileCanPowerOff is ' + value, (context, done) => {
+        setFanTileCanPowerOff(context, value);
+        const writes = recordPowerStateWrites(context);
+        const fanAccessory = new FanAccessory(
+            mockHomebridge.platform,
+            platformAccessory
+        );
+
+        fanAccessory.setActive(fanAccessory.Characteristic.Active.INACTIVE, function(error) {
+            assert.strictEqual(error, null);
+            assert.deepStrictEqual(writes, [airstage.constants.TOGGLE_OFF]);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+});

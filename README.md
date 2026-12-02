@@ -37,6 +37,7 @@ installed and configured this plugin:
             "enableThermostat": true,
             "enableTemperature": false,
             "enableFan": true,
+            "fanTileCanPowerOff": true,
             "enableVerticalAirflowDirection": false,
             "enableAutoFanSpeedSwitch": false,
             "enableDryModeSwitch": false,
@@ -84,6 +85,12 @@ This is enabled by default.
 The fan speed slider has one step per speed: 0% is Auto, 25% is Quiet, 50% is
 Low, 75% is Medium and 100% is High. The fan speed of the Heater Cooler
 accessory works the same way.
+
+Turning this accessory off turns your device off. To prevent that (e.g. so
+that a scene including the fan, or an accidental tap, can't turn the device
+off), set `fanTileCanPowerOff` to `false`: turning the fan off is then ignored,
+and it switches back on in HomeKit. The Thermostat and Heater Cooler
+accessories can still turn the device off.
 
 ### Vertical Airflow Direction
 
