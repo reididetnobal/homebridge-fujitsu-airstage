@@ -56,6 +56,12 @@ For each device in your Airstage account, this plugin offers several
 accessories that you can use in order to control them. You can enable these
 accessories for your devices in the plugin config.
 
+The Vertical Airflow Direction, Economy, Energy Saving Fan, Minimum Heat and
+Powerful accessories are only added for devices that support them. If one you
+enabled doesn't appear, the Homebridge log says which setting the device
+doesn't report. An accessory that already exists is kept (so you don't lose
+its room, name and automations), with a warning in the log.
+
 ### Heater Cooler
 
 This accessory allows you to control the temperature, operating

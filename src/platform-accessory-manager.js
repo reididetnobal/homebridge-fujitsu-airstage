@@ -609,6 +609,14 @@ class PlatformAccessoryManager {
         return true;
     }
 
+    hasAccessory(deviceId, suffix) {
+        return (this._getExistingAccessory(deviceId, suffix) !== null);
+    }
+
+    getAccessoryName(deviceName, suffix) {
+        return this._getAccessoryName(deviceName, suffix);
+    }
+
     _updateExistingAccessory(existingAccessory, deviceId, model) {
         this.platform.log.info('Restoring existing accessory from cache:', existingAccessory.displayName);
 
